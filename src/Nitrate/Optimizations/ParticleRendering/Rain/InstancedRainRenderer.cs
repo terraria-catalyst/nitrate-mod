@@ -8,20 +8,24 @@ using Nitrate.Utilities;
 using ReLogic.Content;
 using Terraria;
 using Terraria.GameContent;
+using Terraria.ModLoader;
 
 namespace Nitrate.Optimizations.Rain;
 
 [UsedImplicitly(ImplicitUseKindFlags.InstantiatedWithFixedConstructorSignature)]
 internal class InstancedRainRenderer : AbstractInstancedParticleRenderer<ParticleInstance>
 {
-    private const string dust_target = "DustTarget";
+    private const string rain_target = "RainTarget";
 
-    public InstancedRainRenderer() : base(Main.maxRain, dust_target)
+    public InstancedRainRenderer() : base(Main.maxRain, rain_target)
     {
         InstanceParticleRenderer = new Lazy<Effect>(() => Mod.Assets.Request<Effect>("Assets/Effects/InstancedParticleRenderer", AssetRequestMode.ImmediateLoad).Value);
     }
 
     protected override Lazy<Effect> InstanceParticleRenderer { get; }
+
+    // Vanilla draws rain after items and before gore.
+    protected override bool RenderBeforeGore => true;
 
     protected override Texture2D MakeAtlas()
     {
@@ -38,16 +42,19 @@ internal class InstancedRainRenderer : AbstractInstancedParticleRenderer<Particl
         }
 
         ActionableRenderTargetSystem.QueueRenderAction(
-            dust_target,
+            rain_target,
             () =>
             {
                 var device = Main.graphics.GraphicsDevice;
 
+                device.BlendState = BlendState.AlphaBlend;
                 device.RasterizerState = RasterizerState.CullNone;
+                device.DepthStencilState = DepthStencilState.None;
 
-                var projection = SimdMatrix.CreateOrthographicOffCenter(0, Main.screenWidth, Main.screenHeight, 0, -1, 1);
-
-                InstanceParticleRenderer.Value.Parameters["transformMatrix"].SetValue(projection.ToFna());
+                // Vanilla Main.DrawRain runs under a parameterless
+                // spriteBatch.Begin() (identity transform), so rain is never
+                // zoomed. The render target is blitted 1:1 afterwards.
+                InstanceParticleRenderer.Value.Parameters["transformMatrix"].SetValue(Matrix.Identity);
                 InstanceParticleRenderer.Value.Parameters["dustTexture"].SetValue(ParticleAtlas);
 
                 SetInstanceData();
@@ -67,6 +74,38 @@ internal class InstancedRainRenderer : AbstractInstancedParticleRenderer<Particl
                     pass.Apply();
                     device.DrawInstancedPrimitives(PrimitiveType.TriangleList, 0, 0, VertexBuffer.VertexCount, 0, IndexBuffer.IndexCount / 3, Particles.Length);
                 }
+
+                // Vanilla uses a per-rain texture for modded water styles,
+                // which cannot live in the shared atlas: draw those the
+                // vanilla way (identity transform, linear sampling).
+                Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, DepthStencilState.None, RasterizerState.CullNone, null, Matrix.Identity);
+                for (var i = 0; i < Main.maxRain; i++)
+                {
+                    var rain = Main.rain[i];
+
+                    if (!rain.active || rain.waterStyle < 15)
+                    {
+                        continue;
+                    }
+
+                    var texture = LoaderManager.Get<WaterStylesLoader>().Get(rain.waterStyle).GetRainTexture().Value;
+
+                    if (texture is null)
+                    {
+                        continue;
+                    }
+
+                    var color = Lighting.GetColor((int)(rain.position.X + 4f) >> 4, (int)(rain.position.Y + 4f) >> 4) * 0.85f;
+
+                    if (Main.shimmerAlpha > 0f)
+                    {
+                        color *= 1f - Main.shimmerAlpha;
+                    }
+
+                    Main.spriteBatch.Draw(texture, rain.position - Main.screenPosition, new Rectangle(rain.type * 4, 0, 2, 40), color, rain.rotation, Vector2.Zero, rain.scale, SpriteEffects.None, 0f);
+                }
+
+                Main.spriteBatch.End();
             }
         );
     }
@@ -83,27 +122,21 @@ internal class InstancedRainRenderer : AbstractInstancedParticleRenderer<Particl
                     var rain = Main.rain[i];
 
                     // Something has gone seriously wrong if the atlas is null.
-                    if (rain.active && ParticleAtlas is not null)
+                    if (rain.active && rain.waterStyle < 15 && ParticleAtlas is not null)
                     {
                         Rectangle frame = new(rain.type * 4, 0, 2, 40);
 
-                        float halfWidth = (int)(frame.Width / 2f);
-                        float halfHeight = (int)(frame.Height / 2f);
-
-                        FnaVector2 initialOffset = new(-halfWidth, -halfHeight);
-
+                        // Vanilla draws rain with origin Vector2.Zero: the
+                        // streak rotates around its top-left corner and the
+                        // position is the top-left of the frame.
                         var rotation = SimdMatrix.CreateRotationZ(rain.rotation);
-                        var offset = SimdMatrix.CreateTranslation(initialOffset.X / 2, initialOffset.Y / 2, 0);
-                        var reset = SimdMatrix.CreateTranslation(-initialOffset.X / 2, -initialOffset.Y / 2, 0);
-
-                        var rotationMatrix = offset * rotation * reset;
 
                         var world =
                             SimdMatrix.CreateScale(rain.scale * frame.Width, rain.scale * frame.Height, 1)
-                          * rotationMatrix
+                          * rotation
                           * SimdMatrix.CreateTranslation(
-                                (int)(rain.position.X - Main.screenPosition.X + initialOffset.X),
-                                (int)(rain.position.Y - Main.screenPosition.Y + initialOffset.Y),
+                                rain.position.X - Main.screenPosition.X,
+                                rain.position.Y - Main.screenPosition.Y,
                                 0
                             );
 
@@ -112,7 +145,7 @@ internal class InstancedRainRenderer : AbstractInstancedParticleRenderer<Particl
                         var uvW = (float)(frame.X + frame.Width) / ParticleAtlas.Width;
                         var uvZ = (float)(frame.Y + frame.Height) / ParticleAtlas.Height;
 
-                        var color = Lighting.GetColor((int)(rain.position.X + 4) / 16, (int)(rain.position.Y + 4) / 16) * 0.85f;
+                        var color = Lighting.GetColor((int)(rain.position.X + 4f) >> 4, (int)(rain.position.Y + 4f) >> 4) * 0.85f;
 
                         if (Main.shimmerAlpha > 0f)
                         {
@@ -123,7 +156,7 @@ internal class InstancedRainRenderer : AbstractInstancedParticleRenderer<Particl
                     }
                     else
                     {
-                        Particles[i] = new ParticleInstance();
+                        Particles[i] = default;
                     }
                 }
             }
