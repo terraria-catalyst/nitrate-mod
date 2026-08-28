@@ -301,11 +301,25 @@ internal class SceneMetricsParallelismSystem : ModSystem
 
     private static volatile SilentSceneMetrics? loadedMetrics;
 
+    // Guards against stacking background scans when a scan takes longer than
+    // a frame, and against a stale scan leaking across world unloads.
+    private static volatile bool scanInFlight;
+    private static int worldGeneration;
+
     public override void OnModLoad()
     {
         base.OnModLoad();
 
         On_LightingEngine.ProcessArea += On_ProcessArea;
+    }
+
+    public override void OnWorldUnload()
+    {
+        base.OnWorldUnload();
+
+        // Invalidate any in-flight scan result from the old world.
+        worldGeneration++;
+        loadedMetrics = null;
     }
 
     private static void On_ProcessArea(On_LightingEngine.orig_ProcessArea original, LightingEngine self, Rectangle area)
@@ -325,10 +339,15 @@ internal class SceneMetricsParallelismSystem : ModSystem
             {
                 self._timer.Start();
                 TimeLogger.LightingTime(0, 0.0);
+
+                // tML contract (SceneMetrics.ScanAndExportToMain): mods reset
+                // their nearby-effects caches first, then effects fire, then
+                // tile counts are announced. Doing effects before the reset
+                // wiped mod-collected counters.
+                SystemLoader.ResetNearbyTileEffects();
                 loadedMetrics.FlushPendingTileUpdates();
 
                 Main.SceneMetrics = loadedMetrics;
-                SystemLoader.ResetNearbyTileEffects();
                 SystemLoader.TileCountsAvailable(loadedMetrics._tileCounts);
                 loadedMetrics = null;
                 self.IncrementState();
@@ -352,26 +371,44 @@ internal class SceneMetricsParallelismSystem : ModSystem
             self._timer.Start();
             TimeLogger.LightingTime(0, 0.0);
 
-            // Start a lookup for the scene.
-            Rectangle copy = new(area.X, area.Y, area.Width, area.Height);
-            copy.Inflate(28, 28);
-            var task = new Task(
-                () =>
-                {
-                    var metrics = new SilentSceneMetrics();
-                    metrics.ScanAndExportToMain(
-                        new SceneMetricsScanSettings
-                        {
-                            VisualScanArea = copy,
-                            BiomeScanCenterPositionInWorld = Main.LocalPlayer.Center,
-                            ScanOreFinderData = Main.LocalPlayer.accOreFinder,
-                        }
-                    );
+            // Start a lookup for the scene - never stack scans while one is
+            // still running, the previous result is flushed instead.
+            if (!scanInFlight)
+            {
+                scanInFlight = true;
+                var generation = worldGeneration;
 
-                    loadedMetrics = metrics;
-                }
-            );
-            task.Start();
+                Rectangle copy = new(area.X, area.Y, area.Width, area.Height);
+                copy.Inflate(28, 28);
+                var task = new Task(
+                    () =>
+                    {
+                        try
+                        {
+                            var metrics = new SilentSceneMetrics();
+                            metrics.ScanAndExportToMain(
+                                new SceneMetricsScanSettings
+                                {
+                                    VisualScanArea = copy,
+                                    BiomeScanCenterPositionInWorld = Main.LocalPlayer.Center,
+                                    ScanOreFinderData = Main.LocalPlayer.accOreFinder,
+                                }
+                            );
+
+                            if (worldGeneration == generation)
+                            {
+                                loadedMetrics = metrics;
+                            }
+                        }
+                        finally
+                        {
+                            scanInFlight = false;
+                        }
+                    }
+                );
+                task.Start();
+            }
+
             self.ProcessScan(area);
             self.IncrementState();
 

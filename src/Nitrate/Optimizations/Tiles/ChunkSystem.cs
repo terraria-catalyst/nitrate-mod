@@ -259,6 +259,7 @@ internal sealed class ChunkSystem : ModSystem
         }
 
         var checkDynamicLighting = Main.LocalPlayer.dangerSense || Main.LocalPlayer.findTreasure || Main.LocalPlayer.biomeSight;
+
         FasterParallel.For(
             0,
             colorBuffer.Length,
@@ -274,18 +275,30 @@ internal sealed class ChunkSystem : ModSystem
                     var tileY = (int)Math.Floor(Main.sceneTilePos.Y / 16f) + y;
 
                     colorBuffer[i] = Lighting.GetColor(tileX, tileY);
-
-                    var overrideColor = Color.Transparent;
-
-                    if (checkDynamicLighting)
-                    {
-                        solid_tiles.TryGetDynamicLighting(tileX, tileY, colorBuffer[i], ref overrideColor);
-                    }
-
-                    overrideColorBuffer[i] = overrideColor;
                 }
             }
         );
+
+        // The dynamic lighting checks reach into mod hooks (ModTile
+        // overrides, IsTileSpelunkable/IsTileBiomeSightable) that are not
+        // guaranteed to be thread-safe, so the override map is computed on
+        // the main thread. It is screen-sized (tileTarget / 16) and the cheap
+        // Lighting.GetColor part already happened above.
+        if (checkDynamicLighting)
+        {
+            for (var i = 0; i < colorBuffer.Length; i++)
+            {
+                var x = i % lightingBuffer.Width;
+                var y = i / lightingBuffer.Width;
+
+                var tileX = (int)Math.Floor(Main.sceneTilePos.X / 16f) + x;
+                var tileY = (int)Math.Floor(Main.sceneTilePos.Y / 16f) + y;
+
+                var overrideColor = Color.Transparent;
+                solid_tiles.TryGetDynamicLighting(tileX, tileY, colorBuffer[i], ref overrideColor);
+                overrideColorBuffer[i] = overrideColor;
+            }
+        }
 
         // SetDataPointerEXT skips some overhead.
         unsafe

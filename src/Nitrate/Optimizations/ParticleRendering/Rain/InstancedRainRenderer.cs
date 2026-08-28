@@ -36,11 +36,8 @@ internal class InstancedRainRenderer : AbstractInstancedParticleRenderer<Particl
     {
         base.PreUpdateDusts();
 
-        if (!Main.raining)
-        {
-            return;
-        }
-
+        // Vanilla Main.DrawRain runs every frame: leftover drops keep falling
+        // and fading after Main.raining turns off, so don't gate on it.
         ActionableRenderTargetSystem.QueueRenderAction(
             rain_target,
             () =>
@@ -162,6 +159,6 @@ internal class InstancedRainRenderer : AbstractInstancedParticleRenderer<Particl
             }
         );
 
-        InstanceBuffer?.SetData(Particles, 0, Particles.Length, SetDataOptions.None);
+        InstanceBuffer?.SetData(Particles, 0, Particles.Length, SetDataOptions.Discard);
     }
 }

@@ -182,7 +182,7 @@ internal sealed class InstancedDustRenderer : AbstractInstancedParticleRenderer<
                 }
             }
         );
-        InstanceBuffer?.SetData(Particles, 0, Particles.Length, SetDataOptions.None);
+        InstanceBuffer?.SetData(Particles, 0, Particles.Length, SetDataOptions.Discard);
 
         // Sprite batch pass for dust that vanilla draws with more than one
         // sprite or through a custom shader: trail types, dyed dust, colored
