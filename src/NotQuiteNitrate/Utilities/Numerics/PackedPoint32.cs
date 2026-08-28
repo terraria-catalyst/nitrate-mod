@@ -12,7 +12,10 @@ internal readonly struct PackedPoint32(short x, short y) : IEquatable<PackedPoin
     [FieldOffset(0)]
     public readonly short X = x;
 
-    [FieldOffset(4)]
+    // Must overlap the upper half of `data` (offset 2), otherwise X and Y
+    // aliasing breaks equality/hashing: every point sharing the same X would
+    // compare equal, collapsing the BFS in FasterBfsPlotTile to a single line.
+    [FieldOffset(2)]
     public readonly short Y = y;
 
     public override int GetHashCode()

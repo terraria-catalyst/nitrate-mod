@@ -196,7 +196,7 @@ internal sealed class ChunkSystem : ModSystem
         foreach (var chunkCollection in chunk_collections)
         {
             chunkCollection.Loaded.Clear();
-            chunkCollection.NeedsPopulating.Clear();
+            chunkCollection.ResetWorldCaches();
         }
     }
 
@@ -309,6 +309,9 @@ internal sealed class ChunkSystem : ModSystem
 
     private static void TileStateChanged(int i, int j)
     {
+        // Chunk coordinates work in tiles (ChunkSize is in pixels).
+        var chunkSizeTiles = ChunkSize / 16;
+
         var chunkX = (int)Math.Floor(i / (ChunkSize / 16.0));
         var chunkY = (int)Math.Floor(j / (ChunkSize / 16.0));
 
@@ -317,20 +320,20 @@ internal sealed class ChunkSystem : ModSystem
             new Point(chunkX, chunkY),
         };
 
-        if (i % ChunkSize < edge_threshold)
+        if (i % chunkSizeTiles < edge_threshold)
         {
             chunkKeys.Add(new Point(chunkX - 1, chunkY));
         }
-        else if (i % ChunkSize > ChunkSize - edge_threshold)
+        else if (i % chunkSizeTiles > chunkSizeTiles - edge_threshold)
         {
             chunkKeys.Add(new Point(chunkX + 1, chunkY));
         }
 
-        if (j % ChunkSize < edge_threshold)
+        if (j % chunkSizeTiles < edge_threshold)
         {
             chunkKeys.Add(new Point(chunkX, chunkY - 1));
         }
-        else if (j % ChunkSize > ChunkSize - edge_threshold)
+        else if (j % chunkSizeTiles > chunkSizeTiles - edge_threshold)
         {
             chunkKeys.Add(new Point(chunkX, chunkY + 1));
         }
@@ -339,9 +342,11 @@ internal sealed class ChunkSystem : ModSystem
         {
             foreach (var chunkKey in chunkKeys)
             {
+                // An unloaded chunk is off-screen; it will be populated fresh
+                // once loaded, so it doesn't need invalidation.
                 if (!chunkCollection.Loaded.ContainsKey(chunkKey))
                 {
-                    return;
+                    continue;
                 }
 
                 if (!chunkCollection.NeedsPopulating.Contains(chunkKey))
@@ -354,6 +359,9 @@ internal sealed class ChunkSystem : ModSystem
 
     private static void WallStateChanged(int i, int j)
     {
+        // Chunk coordinates work in tiles (ChunkSize is in pixels).
+        var chunkSizeTiles = ChunkSize / 16;
+
         var chunkX = (int)Math.Floor(i / (ChunkSize / 16.0));
         var chunkY = (int)Math.Floor(j / (ChunkSize / 16.0));
 
@@ -362,29 +370,31 @@ internal sealed class ChunkSystem : ModSystem
             new Point(chunkX, chunkY),
         };
 
-        if (i % ChunkSize < edge_threshold)
+        if (i % chunkSizeTiles < edge_threshold)
         {
             chunkKeys.Add(new Point(chunkX - 1, chunkY));
         }
-        else if (i % ChunkSize > ChunkSize - edge_threshold)
+        else if (i % chunkSizeTiles > chunkSizeTiles - edge_threshold)
         {
             chunkKeys.Add(new Point(chunkX + 1, chunkY));
         }
 
-        if (j % ChunkSize < edge_threshold)
+        if (j % chunkSizeTiles < edge_threshold)
         {
             chunkKeys.Add(new Point(chunkX, chunkY - 1));
         }
-        else if (j % ChunkSize > ChunkSize - edge_threshold)
+        else if (j % chunkSizeTiles > chunkSizeTiles - edge_threshold)
         {
             chunkKeys.Add(new Point(chunkX, chunkY + 1));
         }
 
         foreach (var chunkKey in chunkKeys)
         {
+            // An unloaded chunk is off-screen; it will be populated fresh
+            // once loaded, so it doesn't need invalidation.
             if (!walls.Loaded.ContainsKey(chunkKey))
             {
-                return;
+                continue;
             }
 
             if (!walls.NeedsPopulating.Contains(chunkKey))

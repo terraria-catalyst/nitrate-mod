@@ -75,16 +75,23 @@ internal sealed class DustUpdateParallelismSystem : ModSystem
     {
         ThreadUnsafeCallWatchdog.Enable();
 
-        FasterParallel.For(
-            0,
-            Main.maxDust,
-            (inclusive, exclusive, _) =>
-            {
-                UpdateDustFiller(inclusive, exclusive);
-            }
-        );
-
-        ThreadUnsafeCallWatchdog.Disable();
+        try
+        {
+            FasterParallel.For(
+                0,
+                Main.maxDust,
+                (inclusive, exclusive, _) =>
+                {
+                    UpdateDustFiller(inclusive, exclusive);
+                }
+            );
+        }
+        finally
+        {
+            // Must always replay queued lighting changes, otherwise lights
+            // would silently freeze if the parallel loop threw.
+            ThreadUnsafeCallWatchdog.Disable();
+        }
     }
 
     private static void UpdateDustFillerEdit(ILContext il)

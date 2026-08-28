@@ -15,7 +15,11 @@ internal sealed class WallChunkCollection : ChunkCollection
 
     public override void PopulateChunk(Point key)
     {
-        var chunk = Loaded[key];
+        if (!Loaded.TryGetValue(key, out var chunk))
+        {
+            return;
+        }
+
         var target = chunk.RenderTarget;
 
         chunk.AnimatedPoints.Clear();

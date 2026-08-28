@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Threading;
 using ReLogic.Threading;
 
@@ -10,21 +11,23 @@ namespace Nitrate.API.Threading;
 /// <seealso cref="FastParallel" />
 public static class FasterParallel
 {
-    private class RangeTask
+    private sealed class RangeTask
     {
         private readonly ParallelForAction action;
         private readonly object? context;
         private readonly CountdownEvent countdownEvent;
         private readonly int fromInclusive;
         private readonly int toExclusive;
+        private readonly List<Exception>? exceptions;
 
-        public RangeTask(ParallelForAction action, int fromInclusive, int toExclusive, object? context, CountdownEvent countdownEvent)
+        public RangeTask(ParallelForAction action, int fromInclusive, int toExclusive, object? context, CountdownEvent countdownEvent, List<Exception>? exceptions)
         {
             this.action = action;
             this.fromInclusive = fromInclusive;
             this.toExclusive = toExclusive;
             this.context = context;
             this.countdownEvent = countdownEvent;
+            this.exceptions = exceptions;
         }
 
         public void Invoke()
@@ -37,6 +40,15 @@ public static class FasterParallel
                 }
 
                 action(fromInclusive, toExclusive, context);
+            }
+            catch (Exception e) when (exceptions is not null)
+            {
+                // Collect instead of crashing the process with an unhandled
+                // worker exception; rethrown as AggregateException after Wait().
+                lock (exceptions)
+                {
+                    exceptions.Add(e);
+                }
             }
             finally
             {
@@ -61,33 +73,46 @@ public static class FasterParallel
         var rangeLengthPerTask = rangeLength / initialCount;
         var remainder = rangeLength % initialCount;
         CountdownEvent countdownEvent = new(initialCount);
+        List<Exception>? exceptions = initialCount > 1 ? [] : null;
         var currentRangeStart = toExclusive;
 
-        for (var i = initialCount - 1; i >= 0; --i)
+        try
         {
-            var rangeLengthForTask = rangeLengthPerTask;
-
-            if (i < remainder)
+            for (var i = initialCount - 1; i >= 0; --i)
             {
-                rangeLengthForTask++;
+                var rangeLengthForTask = rangeLengthPerTask;
+
+                if (i < remainder)
+                {
+                    rangeLengthForTask++;
+                }
+
+                currentRangeStart -= rangeLengthForTask;
+                var rangeStart = currentRangeStart;
+                var rangeEnd = rangeStart + rangeLengthForTask;
+                RangeTask rangeTask = new(callback, rangeStart, rangeEnd, context, countdownEvent, exceptions);
+
+                if (i < 1)
+                {
+                    InvokeTask(rangeTask);
+                }
+                else
+                {
+                    ThreadPool.QueueUserWorkItem(InvokeTask, rangeTask);
+                }
             }
 
-            currentRangeStart -= rangeLengthForTask;
-            var rangeStart = currentRangeStart;
-            var rangeEnd = rangeStart + rangeLengthForTask;
-            RangeTask rangeTask = new(callback, rangeStart, rangeEnd, context, countdownEvent);
-
-            if (i < 1)
-            {
-                InvokeTask(rangeTask);
-            }
-            else
-            {
-                ThreadPool.QueueUserWorkItem(InvokeTask, rangeTask);
-            }
+            countdownEvent.Wait();
+        }
+        finally
+        {
+            countdownEvent.Dispose();
         }
 
-        countdownEvent.Wait();
+        if (exceptions is { Count: > 0 })
+        {
+            throw new AggregateException(exceptions);
+        }
     }
 
     private static void InvokeTask(object? context)

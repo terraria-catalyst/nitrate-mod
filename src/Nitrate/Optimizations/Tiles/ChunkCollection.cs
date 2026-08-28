@@ -10,6 +10,10 @@ namespace Nitrate.Optimizations;
 
 internal abstract class ChunkCollection
 {
+    // Reusable buffer for chunk keys pending unloading, avoids per-frame
+    // allocations and lets us safely mutate Loaded while iterating it.
+    private static readonly List<Point> unload_buffer = new();
+
     protected readonly Dictionary<Point, byte> FailedPopulations = new();
 
     public readonly List<Point> NeedsPopulating = new();
@@ -150,18 +154,28 @@ internal abstract class ChunkCollection
 
     public virtual void RemoveOutOfBoundsAndPopulate(int topX, int bottomX, int topY, int bottomY)
     {
-        var copy = Loaded;
-        foreach (var key in copy.Keys)
+        // Collect keys to unload first: mutating Loaded while iterating it
+        // would throw InvalidOperationException.
+        unload_buffer.Clear();
+
+        foreach (var key in Loaded.Keys)
         {
             if ((key.X >= topX && key.X <= bottomX && key.Y >= topY && key.Y <= bottomY) || NeedsPopulating.Contains(key))
             {
                 continue;
             }
 
+            unload_buffer.Add(key);
+        }
+
+        foreach (var key in unload_buffer)
+        {
             UnloadChunk(key);
             Loaded.Remove(key);
             FailedPopulations.Remove(key);
         }
+
+        unload_buffer.Clear();
 
         foreach (var key in NeedsPopulating)
         {
@@ -179,5 +193,16 @@ internal abstract class ChunkCollection
         NeedsPopulating.Clear();
         NeedsPopulating.AddRange(NeedsRePopulating);
         NeedsRePopulating.Clear();
+    }
+
+    /// <summary>
+    ///     Clears all per-world tracking state so stale keys from a previous
+    ///     world cannot leak into a newly loaded one.
+    /// </summary>
+    public virtual void ResetWorldCaches()
+    {
+        NeedsPopulating.Clear();
+        NeedsRePopulating.Clear();
+        FailedPopulations.Clear();
     }
 }
