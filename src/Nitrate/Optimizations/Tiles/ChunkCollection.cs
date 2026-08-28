@@ -184,10 +184,11 @@ internal abstract class ChunkCollection
 
         foreach (var key in NeedsPopulating.Except(NeedsRePopulating))
         {
-            if (!FailedPopulations.TryAdd(key, 6))
-            {
-                FailedPopulations[key] = 6;
-            }
+            // This chunk was freshly and successfully populated: reset any
+            // earlier failure counter so a later frameX == -1 (e.g. world
+            // sync) can retry repopulation again. Setting 6 here permanently
+            // disabled the retry mechanism.
+            FailedPopulations.Remove(key);
         }
 
         NeedsPopulating.Clear();

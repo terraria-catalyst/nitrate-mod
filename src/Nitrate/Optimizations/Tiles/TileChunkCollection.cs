@@ -182,7 +182,10 @@ internal sealed class TileChunkCollection : ChunkCollection
         var animatedCount = 0;
         for (var x = firstTileX - 2; x <= lastTileX + 2; x++)
         {
-            for (var y = firstTileY; y <= lastTileY + 4; y++)
+            // Exclusive upper bound like vanilla: lastTileY is already clamped
+            // to maxTilesY - 4, so an inclusive loop would read Main.tile at
+            // exactly maxTilesY and throw at the bottom of the world.
+            for (var y = firstTileY; y < lastTileY + 4; y++)
             {
                 var tile = Main.tile[x, y];
 
@@ -230,7 +233,9 @@ internal sealed class TileChunkCollection : ChunkCollection
 
             if (!SolidLayer)
             {
-                Main.critterCage = true;
+                // Vanilla resets this at the start of the non-solid pass; the
+                // per-cage flagging happens inside GetTileDrawData.
+                Main.critterCage = false;
             }
 
             Main.instance.TilesRenderer.EnsureWindGridSize();

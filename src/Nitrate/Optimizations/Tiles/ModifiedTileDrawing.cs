@@ -1142,6 +1142,7 @@ internal static class ModifiedTileDrawing
                 value4 = normalTileRect;
                 value4.Y = 0;
                 value4.Height = 10;
+                value4.X %= num10 < 3 ? 108 : 54;
                 Main.spriteBatch.Draw(TextureAssets.CageTop[num10].Value, position, value4, drawData.finalColor, 0f, TileDrawing._zero, 1f, drawData.tileSpriteEffect, 0f);
             }
             else
@@ -1506,8 +1507,9 @@ internal static class ModifiedTileDrawing
         var tile = wd._tileArray[x, y];
         var wall = tile.wall;
 
-        // WallDrawing.FullTile accesses the tiles at (i - 1) and (i + 1)
-        if (x - 1 < 0 || x + 1 >= wd._tileArray.Width)
+        // WallDrawing.FullTile accesses the tiles at (i - 1) and (i + 1), and
+        // the wall outline pass below reads (x, y - 1) and (x, y + 1).
+        if (x - 1 < 0 || x + 1 >= wd._tileArray.Width || y - 1 < 0 || y + 1 >= wd._tileArray.Height)
         {
             return;
         }
