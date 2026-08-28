@@ -43,6 +43,7 @@ internal sealed class DustUpdateParallelismSystem : ModSystem
 
         updateDustFillerHook?.Dispose();
         updateDustFillerHook = null;
+        updateDustBody = null;
     }
 
     private static void UpdateDustMakeThreadStaticParallel(ILContext il)
