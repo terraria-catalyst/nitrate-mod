@@ -1,7 +1,6 @@
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
-using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -31,7 +30,10 @@ internal sealed class FasterAssetLoading : ModSystem
     {
         public async ValueTask<T> FromStream<T>(Stream stream, MainThreadCreationContext mainThreadCtx) where T : class
         {
-            Debug.Assert(typeof(T) == typeof(Texture2D));
+            if (typeof(T) != typeof(Texture2D))
+            {
+                throw new InvalidOperationException("The fast .rawimg reader only supports Texture2D assets.");
+            }
 
             var buf = (Span<byte>)stackalloc byte[12];
             {
@@ -40,6 +42,11 @@ internal sealed class FasterAssetLoading : ModSystem
 
             var width = BinaryPrimitives.ReadInt32LittleEndian(buf[4..]);
             var height = BinaryPrimitives.ReadInt32LittleEndian(buf[8..]);
+
+            if (width <= 0 || height <= 0 || (long)width * height > int.MaxValue / 4)
+            {
+                throw new InvalidDataException($"Corrupt .rawimg asset: invalid dimensions {width}x{height}.");
+            }
 
             var byteCount = width * height * 4;
 
@@ -82,6 +89,23 @@ internal sealed class FasterAssetLoading : ModSystem
 
     private static IAssetReader? rawimgReader;
 
+    public override void Load()
+    {
+        base.Load();
+
+        if (Main.dedServ)
+        {
+            return;
+        }
+
+        // Register here (not in a module initializer) so the asset services
+        // are guaranteed to exist and so the reader survives mod reloads -
+        // Unload restores the vanilla reader.
+        var readers = Main.instance.Services.Get<AssetReaderCollection>();
+        readers.TryGetReader(".rawimg", out rawimgReader);
+        readers.RegisterReader(new FastRawimgReader(Main.instance.Services.Get<IGraphicsDeviceService>().GraphicsDevice), ".rawimg");
+    }
+
 #pragma warning disable CA2255
     [ModuleInitializer]
     public static void ModuleInit()
@@ -91,17 +115,13 @@ internal sealed class FasterAssetLoading : ModSystem
             return;
         }
 
-        // Disable thread checks.
+        // Disable thread checks. This one is deliberately done in a module
+        // initializer: the detour is not mod-scoped and must not be re-applied
+        // on every mod reload.
         MonoModHooks.Add(
             typeof(ThreadCheck).GetMethod(nameof(ThreadCheck.CheckThread), BindingFlags.Public | BindingFlags.Static),
             () => { }
         );
-
-        var readers = Main.instance.Services.Get<AssetReaderCollection>();
-        {
-            readers.TryGetReader(".rawimg", out rawimgReader);
-            readers.RegisterReader(new FastRawimgReader(Main.instance.Services.Get<IGraphicsDeviceService>().GraphicsDevice), ".rawimg");
-        }
     }
 #pragma warning restore CA2255
 

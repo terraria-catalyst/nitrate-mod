@@ -241,7 +241,17 @@ internal static class ModifiedTileDrawing
 
         Rectangle rectangle = new(drawData.tileFrameX + drawData.addFrX, drawData.tileFrameY + drawData.addFrY, drawData.tileWidth, drawData.tileHeight - drawData.halfBrickHeight);
         var vector = new Vector2(x * 16 - (int)screenPosition.X - (drawData.tileWidth - 16f) / 2f, y * 16 - (int)screenPosition.Y + drawData.tileTop + drawData.halfBrickHeight) + screenOffset;
-        TileLoader.DrawEffects(x, y, drawData.typeCache, Main.spriteBatch, ref drawData);
+
+        // When baking chunk render targets (vanilla == false) the sprite batch
+        // is chunk-local, so draws queued by DrawEffects hooks would land in
+        // the wrong place. Modded tiles overriding DrawEffects are never baked
+        // (the registry routes them to the dynamic path), so skipping the call
+        // during capture only omits GlobalTile.DrawEffects visuals for vanilla
+        // tiles - a deliberate trade-off against mispositioned garbage.
+        if (vanilla)
+        {
+            TileLoader.DrawEffects(x, y, drawData.typeCache, Main.spriteBatch, ref drawData);
+        }
 
         if (!flag)
         {
