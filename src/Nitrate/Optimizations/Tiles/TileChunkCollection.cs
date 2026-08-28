@@ -171,7 +171,6 @@ internal sealed class TileChunkCollection : ChunkCollection
 
     private static bool DetermineIfThereAreTooManyAnimatedPointsInView()
     {
-        var a = Stopwatch.StartNew();
         /*
         var totalPoints = Loaded.Values.Sum(x => x.AnimatedPoints.Count);
         // Main.NewText(totalPoints);
@@ -207,7 +206,7 @@ internal sealed class TileChunkCollection : ChunkCollection
 
     public void DoRenderTiles(GraphicsDevice graphicsDevice, RenderTarget2D? screenSizeLightingBuffer, RenderTarget2D? screenSizeOverrideBuffer, WrapperShaderData<Assets.Effects.LightMapRenderer.Parameters> lightMapShader)
     {
-        var stopwatch = Stopwatch.StartNew();
+        var startTimestamp = Stopwatch.GetTimestamp();
 
         if (SolidLayer && CheckAnimatedPointsTimer-- <= 0)
         {
@@ -300,7 +299,7 @@ internal sealed class TileChunkCollection : ChunkCollection
             }
         }
 
-        TimeLogger.DrawTime(SolidLayer ? 0 : 1, stopwatch.Elapsed.TotalMilliseconds);
+        TimeLogger.DrawTime(SolidLayer ? 0 : 1, (Stopwatch.GetTimestamp() - startTimestamp) * 1000.0 / Stopwatch.Frequency);
     }
 
     private void TrackTileVisibility(DynamicTileVisibilityListener.VisibilityType types)

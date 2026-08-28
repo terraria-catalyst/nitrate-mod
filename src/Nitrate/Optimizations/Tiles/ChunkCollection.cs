@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Nitrate.Core;
@@ -16,8 +15,8 @@ internal abstract class ChunkCollection
 
     protected readonly Dictionary<Point, byte> FailedPopulations = new();
 
-    public readonly List<Point> NeedsPopulating = new();
-    protected readonly List<Point> NeedsRePopulating = new();
+    public readonly HashSet<Point> NeedsPopulating = new();
+    protected readonly HashSet<Point> NeedsRePopulating = new();
     public Dictionary<Point, Chunk> Loaded { get; } = new();
 
     public RenderTarget2D? ScreenTarget { get; set; }
@@ -182,17 +181,25 @@ internal abstract class ChunkCollection
             PopulateChunk(key);
         }
 
-        foreach (var key in NeedsPopulating.Except(NeedsRePopulating))
+        foreach (var key in NeedsPopulating)
         {
             // This chunk was freshly and successfully populated: reset any
             // earlier failure counter so a later frameX == -1 (e.g. world
             // sync) can retry repopulation again. Setting 6 here permanently
             // disabled the retry mechanism.
-            FailedPopulations.Remove(key);
+            if (!NeedsRePopulating.Contains(key))
+            {
+                FailedPopulations.Remove(key);
+            }
         }
 
         NeedsPopulating.Clear();
-        NeedsPopulating.AddRange(NeedsRePopulating);
+
+        foreach (var key in NeedsRePopulating)
+        {
+            NeedsPopulating.Add(key);
+        }
+
         NeedsRePopulating.Clear();
     }
 

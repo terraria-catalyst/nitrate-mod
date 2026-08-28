@@ -54,22 +54,19 @@ internal class InstancedRainRenderer : AbstractInstancedParticleRenderer<Particl
                 InstanceParticleRenderer.Value.Parameters["transformMatrix"].SetValue(Matrix.Identity);
                 InstanceParticleRenderer.Value.Parameters["dustTexture"].SetValue(ParticleAtlas);
 
-                SetInstanceData();
-
-                // Something has gone seriously wrong.
-                if (VertexBuffer is null || IndexBuffer is null)
-                {
-                    return;
-                }
+                SetInstanceData(out var activeCount);
 
                 // Instanced render all particles.
-                device.SetVertexBuffers(VertexBuffer, new VertexBufferBinding(InstanceBuffer, 0, 1));
-                device.Indices = IndexBuffer;
-
-                foreach (var pass in InstanceParticleRenderer.Value.CurrentTechnique.Passes)
+                if (VertexBuffer is not null && IndexBuffer is not null && activeCount > 0)
                 {
-                    pass.Apply();
-                    device.DrawInstancedPrimitives(PrimitiveType.TriangleList, 0, 0, VertexBuffer.VertexCount, 0, IndexBuffer.IndexCount / 3, Particles.Length);
+                    device.SetVertexBuffers(VertexBuffer, new VertexBufferBinding(InstanceBuffer, 0, 1));
+                    device.Indices = IndexBuffer;
+
+                    foreach (var pass in InstanceParticleRenderer.Value.CurrentTechnique.Passes)
+                    {
+                        pass.Apply();
+                        device.DrawInstancedPrimitives(PrimitiveType.TriangleList, 0, 0, VertexBuffer.VertexCount, 0, IndexBuffer.IndexCount / 3, activeCount);
+                    }
                 }
 
                 // Vanilla uses a per-rain texture for modded water styles,
@@ -107,7 +104,7 @@ internal class InstancedRainRenderer : AbstractInstancedParticleRenderer<Particl
         );
     }
 
-    private void SetInstanceData()
+    private void SetInstanceData(out int activeCount)
     {
         FasterParallel.For(
             0,
@@ -159,6 +156,23 @@ internal class InstancedRainRenderer : AbstractInstancedParticleRenderer<Particl
             }
         );
 
-        InstanceBuffer?.SetData(Particles, 0, Particles.Length, SetDataOptions.Discard);
+        // Compact active instances to the front so the GPU only processes real
+        // particles instead of all maxRain slots.
+        activeCount = 0;
+
+        for (var i = 0; i < Particles.Length; i++)
+        {
+            if (Particles[i].World == default)
+            {
+                continue;
+            }
+
+            Particles[activeCount++] = Particles[i];
+        }
+
+        if (activeCount > 0)
+        {
+            InstanceBuffer?.SetData(Particles, 0, activeCount, SetDataOptions.Discard);
+        }
     }
 }

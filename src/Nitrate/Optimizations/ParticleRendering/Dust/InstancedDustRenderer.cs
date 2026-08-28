@@ -65,10 +65,10 @@ internal sealed class InstancedDustRenderer : AbstractInstancedParticleRenderer<
                 InstanceParticleRenderer.Value.Parameters["transformMatrix"].SetValue(Main.Transform);
                 InstanceParticleRenderer.Value.Parameters["dustTexture"].SetValue(ParticleAtlas);
 
-                SetInstanceData();
+                SetInstanceData(out var activeCount);
 
                 // Something has gone seriously wrong.
-                if (VertexBuffer is null || IndexBuffer is null)
+                if (VertexBuffer is null || IndexBuffer is null || activeCount == 0)
                 {
                     return;
                 }
@@ -80,7 +80,7 @@ internal sealed class InstancedDustRenderer : AbstractInstancedParticleRenderer<
                 foreach (var pass in InstanceParticleRenderer.Value.CurrentTechnique.Passes)
                 {
                     pass.Apply();
-                    device.DrawInstancedPrimitives(PrimitiveType.TriangleList, 0, 0, VertexBuffer.VertexCount, 0, IndexBuffer.IndexCount / 3, Particles.Length);
+                    device.DrawInstancedPrimitives(PrimitiveType.TriangleList, 0, 0, VertexBuffer.VertexCount, 0, IndexBuffer.IndexCount / 3, activeCount);
                 }
             }
         );
@@ -98,7 +98,7 @@ internal sealed class InstancedDustRenderer : AbstractInstancedParticleRenderer<
             || (dust.fadeIn == 0f && ((dust.type is >= 219 and <= 223) || dust.type == 264 || dust.type == 226 || dust.type == 272));
     }
 
-    private void SetInstanceData()
+    private void SetInstanceData(out int activeCount)
     {
         // Vanilla culling rectangle from Main.DrawDust; dust outside of it is
         // deactivated.
@@ -182,7 +182,25 @@ internal sealed class InstancedDustRenderer : AbstractInstancedParticleRenderer<
                 }
             }
         );
-        InstanceBuffer?.SetData(Particles, 0, Particles.Length, SetDataOptions.Discard);
+
+        // Compact active instances to the front so the GPU only processes real
+        // particles instead of all maxDust slots.
+        activeCount = 0;
+
+        for (var i = 0; i < Particles.Length; i++)
+        {
+            if (Particles[i].World == default)
+            {
+                continue;
+            }
+
+            Particles[activeCount++] = Particles[i];
+        }
+
+        if (activeCount > 0)
+        {
+            InstanceBuffer?.SetData(Particles, 0, activeCount, SetDataOptions.Discard);
+        }
 
         // Sprite batch pass for dust that vanilla draws with more than one
         // sprite or through a custom shader: trail types, dyed dust, colored

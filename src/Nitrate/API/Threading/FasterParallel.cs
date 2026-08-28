@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
 using ReLogic.Threading;
@@ -8,54 +9,76 @@ namespace Nitrate.API.Threading;
 /// <summary>
 ///     A faster reimplementation of <see cref="FastParallel" />.
 /// </summary>
+/// <remarks>
+///     Work items and per-invocation state are pooled: steady-state calls
+///     allocate nothing (vanilla <see cref="FastParallel" /> allocates a
+///     CountdownEvent plus a closure per call).
+/// </remarks>
 /// <seealso cref="FastParallel" />
 public static class FasterParallel
 {
+    private sealed class ForState
+    {
+        public int Remaining;
+        public List<Exception>? Exceptions;
+
+        public void Reset(int initialCount)
+        {
+            Remaining = initialCount;
+            Exceptions?.Clear();
+            Exceptions = null;
+        }
+    }
+
     private sealed class RangeTask
     {
-        private readonly ParallelForAction action;
-        private readonly object? context;
-        private readonly CountdownEvent countdownEvent;
-        private readonly int fromInclusive;
-        private readonly int toExclusive;
-        private readonly List<Exception>? exceptions;
+        private ParallelForAction action = null!;
+        private object? context;
+        private ForState state = null!;
+        private int fromInclusive;
+        private int toExclusive;
 
-        public RangeTask(ParallelForAction action, int fromInclusive, int toExclusive, object? context, CountdownEvent countdownEvent, List<Exception>? exceptions)
+        public void Update(ParallelForAction action, int fromInclusive, int toExclusive, object? context, ForState state)
         {
             this.action = action;
             this.fromInclusive = fromInclusive;
             this.toExclusive = toExclusive;
             this.context = context;
-            this.countdownEvent = countdownEvent;
-            this.exceptions = exceptions;
+            this.state = state;
         }
 
         public void Invoke()
         {
             try
             {
-                if (fromInclusive == toExclusive)
+                if (fromInclusive != toExclusive)
                 {
-                    return;
+                    action(fromInclusive, toExclusive, context);
                 }
-
-                action(fromInclusive, toExclusive, context);
             }
-            catch (Exception e) when (exceptions is not null)
+            catch (Exception e)
             {
                 // Collect instead of crashing the process with an unhandled
-                // worker exception; rethrown as AggregateException after Wait().
-                lock (exceptions)
+                // worker exception; rethrown as AggregateException after the
+                // wait completes.
+                lock (state)
                 {
-                    exceptions.Add(e);
+                    (state.Exceptions ??= new List<Exception>()).Add(e);
                 }
             }
             finally
             {
-                countdownEvent.Signal();
+                // Return to the pool BEFORE decrementing: once Remaining hits
+                // zero every task is guaranteed to be pooled, so the waiting
+                // caller can safely rent them again.
+                task_pool.Add(this);
+                Interlocked.Decrement(ref state.Remaining);
             }
         }
     }
+
+    private static readonly ConcurrentBag<RangeTask> task_pool = new();
+    private static readonly ConcurrentBag<ForState> state_pool = new();
 
     /// <summary>
     ///     A faster reimplementation of <see cref="FastParallel.For" />.
@@ -72,47 +95,64 @@ public static class FasterParallel
         var initialCount = Math.Min(Math.Max(1, Environment.ProcessorCount - 1), rangeLength);
         var rangeLengthPerTask = rangeLength / initialCount;
         var remainder = rangeLength % initialCount;
-        CountdownEvent countdownEvent = new(initialCount);
-        List<Exception>? exceptions = initialCount > 1 ? [] : null;
+
+        if (!state_pool.TryTake(out var state))
+        {
+            state = new ForState();
+        }
+
+        state.Reset(initialCount);
         var currentRangeStart = toExclusive;
 
-        try
+        for (var i = initialCount - 1; i >= 0; --i)
         {
-            for (var i = initialCount - 1; i >= 0; --i)
+            var rangeLengthForTask = rangeLengthPerTask;
+
+            if (i < remainder)
             {
-                var rangeLengthForTask = rangeLengthPerTask;
-
-                if (i < remainder)
-                {
-                    rangeLengthForTask++;
-                }
-
-                currentRangeStart -= rangeLengthForTask;
-                var rangeStart = currentRangeStart;
-                var rangeEnd = rangeStart + rangeLengthForTask;
-                RangeTask rangeTask = new(callback, rangeStart, rangeEnd, context, countdownEvent, exceptions);
-
-                if (i < 1)
-                {
-                    InvokeTask(rangeTask);
-                }
-                else
-                {
-                    ThreadPool.QueueUserWorkItem(InvokeTask, rangeTask);
-                }
+                rangeLengthForTask++;
             }
 
-            countdownEvent.Wait();
-        }
-        finally
-        {
-            countdownEvent.Dispose();
+            currentRangeStart -= rangeLengthForTask;
+            var rangeStart = currentRangeStart;
+            var rangeEnd = rangeStart + rangeLengthForTask;
+
+            if (!task_pool.TryTake(out var rangeTask))
+            {
+                rangeTask = new RangeTask();
+            }
+
+            rangeTask.Update(callback, rangeStart, rangeEnd, context, state);
+
+            if (i < 1)
+            {
+                InvokeTask(rangeTask);
+            }
+            else
+            {
+                ThreadPool.UnsafeQueueUserWorkItem(InvokeTask, rangeTask, preferLocal: false);
+            }
         }
 
-        if (exceptions is { Count: > 0 })
+        // The inline task (i == 0) was counted in initialCount, so wait until
+        // every worker decremented the counter. SpinWait escalates to yields
+        // automatically.
+        var spinner = new SpinWait();
+
+        while (Volatile.Read(ref state.Remaining) != 0)
         {
+            spinner.SpinOnce();
+        }
+
+        if (state.Exceptions is { Count: > 0 })
+        {
+            var exceptions = new List<Exception>(state.Exceptions);
+            state.Reset(0);
+            state_pool.Add(state);
             throw new AggregateException(exceptions);
         }
+
+        state_pool.Add(state);
     }
 
     private static void InvokeTask(object? context)

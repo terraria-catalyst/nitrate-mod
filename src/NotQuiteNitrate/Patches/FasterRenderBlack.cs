@@ -50,7 +50,7 @@ public sealed class FasterRenderBlack : ModSystem
             return;
         }
 
-        var stopwatch = Stopwatch.StartNew();
+        var startTimestamp = Stopwatch.GetTimestamp();
 
         var screenOffset = Main.drawToScreen ? 0f : Main.offScreenRange;
         var averageTileColor = (Main.tileColor.R + Main.tileColor.G + Main.tileColor.B) / 3;
@@ -171,7 +171,7 @@ public sealed class FasterRenderBlack : ModSystem
             Main.spriteBatch.Draw(TextureAssets.BlackTile.Value, drawCall.position - Main.screenPosition, drawCall.rectangle, Color.Black);
         }
 
-        TimeLogger.DrawTime(5, stopwatch.Elapsed.TotalMilliseconds);
+        TimeLogger.DrawTime(5, (Stopwatch.GetTimestamp() - startTimestamp) * 1000.0 / Stopwatch.Frequency);
 
         return;
 

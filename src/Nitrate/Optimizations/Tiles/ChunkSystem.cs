@@ -48,6 +48,8 @@ internal sealed class ChunkSystem : ModSystem
     private static readonly TileChunkCollection non_solid_tiles = new() { SolidLayer = false };
     private static readonly WallChunkCollection walls = new();
     private static readonly ChunkCollection[] chunk_collections = { solid_tiles, non_solid_tiles, walls };
+    private static readonly ChunkCollection[] tile_collections = { non_solid_tiles, solid_tiles };
+    private static readonly List<Point> chunk_invalidation_keys = new(5);
     private static RenderTarget2D? lightingBuffer;
     private static RenderTarget2D? overrideBuffer;
     private static Color[] colorBuffer = Array.Empty<Color>();
@@ -322,47 +324,15 @@ internal sealed class ChunkSystem : ModSystem
 
     private static void TileStateChanged(int i, int j)
     {
-        // Chunk coordinates work in tiles (ChunkSize is in pixels).
-        var chunkSizeTiles = ChunkSize / 16;
+        CollectInvalidationKeys(i, j);
 
-        var chunkX = (int)Math.Floor(i / (ChunkSize / 16.0));
-        var chunkY = (int)Math.Floor(j / (ChunkSize / 16.0));
-
-        List<Point> chunkKeys = new()
+        foreach (var chunkKey in chunk_invalidation_keys)
         {
-            new Point(chunkX, chunkY),
-        };
-
-        if (i % chunkSizeTiles < edge_threshold)
-        {
-            chunkKeys.Add(new Point(chunkX - 1, chunkY));
-        }
-        else if (i % chunkSizeTiles > chunkSizeTiles - edge_threshold)
-        {
-            chunkKeys.Add(new Point(chunkX + 1, chunkY));
-        }
-
-        if (j % chunkSizeTiles < edge_threshold)
-        {
-            chunkKeys.Add(new Point(chunkX, chunkY - 1));
-        }
-        else if (j % chunkSizeTiles > chunkSizeTiles - edge_threshold)
-        {
-            chunkKeys.Add(new Point(chunkX, chunkY + 1));
-        }
-
-        foreach (var chunkCollection in new[] { non_solid_tiles, solid_tiles })
-        {
-            foreach (var chunkKey in chunkKeys)
+            foreach (var chunkCollection in tile_collections)
             {
                 // An unloaded chunk is off-screen; it will be populated fresh
                 // once loaded, so it doesn't need invalidation.
-                if (!chunkCollection.Loaded.ContainsKey(chunkKey))
-                {
-                    continue;
-                }
-
-                if (!chunkCollection.NeedsPopulating.Contains(chunkKey))
+                if (chunkCollection.Loaded.ContainsKey(chunkKey))
                 {
                     chunkCollection.NeedsPopulating.Add(chunkKey);
                 }
@@ -372,48 +342,50 @@ internal sealed class ChunkSystem : ModSystem
 
     private static void WallStateChanged(int i, int j)
     {
-        // Chunk coordinates work in tiles (ChunkSize is in pixels).
-        var chunkSizeTiles = ChunkSize / 16;
+        CollectInvalidationKeys(i, j);
 
-        var chunkX = (int)Math.Floor(i / (ChunkSize / 16.0));
-        var chunkY = (int)Math.Floor(j / (ChunkSize / 16.0));
-
-        List<Point> chunkKeys = new()
-        {
-            new Point(chunkX, chunkY),
-        };
-
-        if (i % chunkSizeTiles < edge_threshold)
-        {
-            chunkKeys.Add(new Point(chunkX - 1, chunkY));
-        }
-        else if (i % chunkSizeTiles > chunkSizeTiles - edge_threshold)
-        {
-            chunkKeys.Add(new Point(chunkX + 1, chunkY));
-        }
-
-        if (j % chunkSizeTiles < edge_threshold)
-        {
-            chunkKeys.Add(new Point(chunkX, chunkY - 1));
-        }
-        else if (j % chunkSizeTiles > chunkSizeTiles - edge_threshold)
-        {
-            chunkKeys.Add(new Point(chunkX, chunkY + 1));
-        }
-
-        foreach (var chunkKey in chunkKeys)
+        foreach (var chunkKey in chunk_invalidation_keys)
         {
             // An unloaded chunk is off-screen; it will be populated fresh
             // once loaded, so it doesn't need invalidation.
-            if (!walls.Loaded.ContainsKey(chunkKey))
-            {
-                continue;
-            }
-
-            if (!walls.NeedsPopulating.Contains(chunkKey))
+            if (walls.Loaded.ContainsKey(chunkKey))
             {
                 walls.NeedsPopulating.Add(chunkKey);
             }
+        }
+    }
+
+    // Fires for every tile change (framing, grass spread, fluids, world
+    // sync...), so this must not allocate.
+    private static void CollectInvalidationKeys(int i, int j)
+    {
+        chunk_invalidation_keys.Clear();
+
+        var chunkSizeTiles = ChunkSize / 16;
+        var chunkX = i / chunkSizeTiles;
+        var chunkY = j / chunkSizeTiles;
+
+        chunk_invalidation_keys.Add(new Point(chunkX, chunkY));
+
+        var localX = i % chunkSizeTiles;
+        var localY = j % chunkSizeTiles;
+
+        if (localX < edge_threshold)
+        {
+            chunk_invalidation_keys.Add(new Point(chunkX - 1, chunkY));
+        }
+        else if (localX > chunkSizeTiles - edge_threshold)
+        {
+            chunk_invalidation_keys.Add(new Point(chunkX + 1, chunkY));
+        }
+
+        if (localY < edge_threshold)
+        {
+            chunk_invalidation_keys.Add(new Point(chunkX, chunkY - 1));
+        }
+        else if (localY > chunkSizeTiles - edge_threshold)
+        {
+            chunk_invalidation_keys.Add(new Point(chunkX, chunkY + 1));
         }
     }
 

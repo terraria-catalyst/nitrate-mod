@@ -129,7 +129,7 @@ internal sealed class WallChunkCollection : ChunkCollection
 
     public void DoRenderWalls(GraphicsDevice graphicsDevice, RenderTarget2D? screenSizeLightingBuffer, RenderTarget2D? screenSizeOverrideBuffer, WrapperShaderData<Assets.Effects.LightMapRenderer.Parameters> lightMapShader)
     {
-        var stopwatch = Stopwatch.StartNew();
+        var startTimestamp = Stopwatch.GetTimestamp();
 
         var offscreenRange = new Vector2(Main.drawToScreen ? 0 : Main.offScreenRange);
 
@@ -160,6 +160,6 @@ internal sealed class WallChunkCollection : ChunkCollection
             }
         }
 
-        TimeLogger.DrawTime(2, stopwatch.Elapsed.TotalMilliseconds);
+        TimeLogger.DrawTime(2, (Stopwatch.GetTimestamp() - startTimestamp) * 1000.0 / Stopwatch.Frequency);
     }
 }
