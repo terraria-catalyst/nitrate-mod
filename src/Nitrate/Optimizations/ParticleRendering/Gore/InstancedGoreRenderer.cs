@@ -33,6 +33,12 @@ internal sealed class InstancedGoreRenderer : ModSystem
 
     private readonly ParticleInstance[] backInstances = new ParticleInstance[Main.maxGore];
     private readonly ParticleInstance[] normalInstances = new ParticleInstance[Main.maxGore];
+    private readonly int[] backPageOf = new int[Main.maxGore];
+    private readonly int[] normalPageOf = new int[Main.maxGore];
+    private readonly ParticleInstance[] sortedBack = new ParticleInstance[Main.maxGore];
+    private readonly ParticleInstance[] sortedNormal = new ParticleInstance[Main.maxGore];
+    private readonly List<(int Page, int Start, int Count)> backRanges = [];
+    private readonly List<(int Page, int Start, int Count)> normalRanges = [];
     private readonly ConcurrentQueue<int> fallbackBackQueue = new();
     private readonly ConcurrentQueue<int> fallbackNormalQueue = new();
     private readonly List<int> fallbackBackList = [];
@@ -120,7 +126,7 @@ internal sealed class InstancedGoreRenderer : ModSystem
 
         Main.spriteBatch.End();
 
-        DrawPass(backInstances, backCount);
+        DrawPass(backInstances, backPageOf, backCount, backRanges);
         DrawFallbacks(fallbackBackList, behind: true);
 
         SpriteBatchCapture.Restore(Main.spriteBatch, batchState);
@@ -155,7 +161,7 @@ internal sealed class InstancedGoreRenderer : ModSystem
 
         Main.spriteBatch.End();
 
-        DrawPass(normalInstances, normalCount);
+        DrawPass(normalInstances, normalPageOf, normalCount, normalRanges);
         DrawFallbacks(fallbackNormalList, behind: false);
 
         SpriteBatchCapture.Restore(Main.spriteBatch, batchState);
@@ -195,28 +201,44 @@ internal sealed class InstancedGoreRenderer : ModSystem
 
         FasterParallel.For(0, Main.maxGore, FillRange);
 
-        var back = 0;
+        // Group instances by their packed page: each page is drawn as its own
+        // instanced batch (one bound texture per batch).
+        backRanges.Clear();
+        normalRanges.Clear();
 
-        for (var i = 0; i < backInstances.Length; i++)
+        var back = 0;
+        var normal = 0;
+
+        for (var page = 0; page < atlas!.PageCount; page++)
         {
-            if (backInstances[i].World != default)
+            var backStart = back;
+            var normalStart = normal;
+
+            for (var i = 0; i < Main.maxGore; i++)
             {
-                backInstances[back++] = backInstances[i];
+                if (backPageOf[i] == page)
+                {
+                    sortedBack[back++] = backInstances[i];
+                }
+
+                if (normalPageOf[i] == page)
+                {
+                    sortedNormal[normal++] = normalInstances[i];
+                }
+            }
+
+            if (back > backStart)
+            {
+                backRanges.Add((page, backStart, back - backStart));
+            }
+
+            if (normal > normalStart)
+            {
+                normalRanges.Add((page, normalStart, normal - normalStart));
             }
         }
 
         backCount = back;
-
-        var normal = 0;
-
-        for (var i = 0; i < normalInstances.Length; i++)
-        {
-            if (normalInstances[i].World != default)
-            {
-                normalInstances[normal++] = normalInstances[i];
-            }
-        }
-
         normalCount = normal;
 
         // Persistent per-frame fallback lists: the behind pass may be drawn
@@ -240,6 +262,8 @@ internal sealed class InstancedGoreRenderer : ModSystem
         {
             backInstances[i] = default;
             normalInstances[i] = default;
+            backPageOf[i] = -1;
+            normalPageOf[i] = -1;
 
             var gore = Main.gore[i];
 
@@ -251,7 +275,7 @@ internal sealed class InstancedGoreRenderer : ModSystem
             var behind = GoreID.Sets.DrawBehind[gore.type]
                 || (GoreID.Sets.LiquidDroplet[gore.type] && (gore.frame < 7 || gore.frame > 9));
 
-            if (!atlas!.IsPacked(gore.type))
+            if (!atlas!.TryGetEntry(gore.type, out var pageIndex, out var region))
             {
                 (behind ? fallbackBackQueue : fallbackNormalQueue).Enqueue(i);
 
@@ -298,16 +322,18 @@ internal sealed class InstancedGoreRenderer : ModSystem
 
             var color = gore.GetAlpha(Lighting.GetColor(lightX, lightY));
             var world = BuildMatrix(gore, sourceRect.Width, sourceRect.Height, drawPosition);
-            var uv = GetUv(sourceRect);
+            var uv = GetUv(region, sourceRect);
             var instance = new ParticleInstance(world, uv, color.ToVector4());
 
             if (behind)
             {
                 backInstances[i] = instance;
+                backPageOf[i] = pageIndex;
             }
             else
             {
                 normalInstances[i] = instance;
+                normalPageOf[i] = pageIndex;
             }
         }
     }
@@ -326,20 +352,22 @@ internal sealed class InstancedGoreRenderer : ModSystem
           * SimdMatrix.CreateTranslation(center.X, center.Y, 0);
     }
 
-    private static Vector4 GetUv(Rectangle sourceRect)
+    private static Vector4 GetUv(Rectangle region, Rectangle sourceRect)
     {
-        // Single-page atlas: regions are already absolute page coordinates.
+        // UVs are page-local: each page is drawn as its own batch with its
+        // own texture bound, so only the region offset within the page
+        // matters.
         return new(
-            sourceRect.X / (float)GoreAtlas.PageSize,
-            sourceRect.Y / (float)GoreAtlas.PageSize,
-            (sourceRect.X + sourceRect.Width) / (float)GoreAtlas.PageSize,
-            (sourceRect.Y + sourceRect.Height) / (float)GoreAtlas.PageSize
+            (region.X + sourceRect.X) / (float)GoreAtlas.PageSize,
+            (region.Y + sourceRect.Y) / (float)GoreAtlas.PageSize,
+            (region.X + sourceRect.X + sourceRect.Width) / (float)GoreAtlas.PageSize,
+            (region.Y + sourceRect.Y + sourceRect.Height) / (float)GoreAtlas.PageSize
         );
     }
 
-    private void DrawPass(ParticleInstance[] instances, int count)
+    private void DrawPass(ParticleInstance[] instances, int[] pageOf, int count, List<(int Page, int Start, int Count)> ranges)
     {
-        if (count == 0 || instanceBuffer is null || quadBuffer is null || indexBuffer is null || effect is null || atlas?.Page is null)
+        if (count == 0 || ranges.Count == 0 || instanceBuffer is null || quadBuffer is null || indexBuffer is null || effect is null || atlas is null || atlas.PageCount == 0)
         {
             return;
         }
@@ -354,17 +382,22 @@ internal sealed class InstancedGoreRenderer : ModSystem
         // Positions are already final screen space (each instance matrix
         // applies the vanilla transform semantics).
         effect.Parameters["transformMatrix"].SetValue(FnaMatrix.Identity);
-        effect.Parameters["dustTexture"].SetValue(atlas.Page);
-
-        instanceBuffer.SetData(instances, 0, count, SetDataOptions.Discard);
 
         device.SetVertexBuffers(quadBuffer, new VertexBufferBinding(instanceBuffer, 0, 1));
         device.Indices = indexBuffer;
 
-        foreach (var pass in effect.CurrentTechnique.Passes)
+        // One instanced batch per packed page (one bound texture per batch).
+        foreach (var range in ranges)
         {
-            pass.Apply();
-            device.DrawInstancedPrimitives(PrimitiveType.TriangleList, 0, 0, quadBuffer.VertexCount, 0, indexBuffer.IndexCount / 3, count);
+            effect.Parameters["dustTexture"].SetValue(atlas.GetPage(range.Page));
+
+            instanceBuffer.SetData(instances, range.Start, range.Count, SetDataOptions.Discard);
+
+            foreach (var pass in effect.CurrentTechnique.Passes)
+            {
+                pass.Apply();
+                device.DrawInstancedPrimitives(PrimitiveType.TriangleList, 0, 0, quadBuffer.VertexCount, 0, indexBuffer.IndexCount / 3, range.Count);
+            }
         }
     }
 

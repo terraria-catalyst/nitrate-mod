@@ -11,14 +11,15 @@ using Terraria.GameContent;
 namespace Nitrate.Optimizations;
 
 /// <summary>
-///     A single-page dynamic atlas for gore textures. Textures are packed
+///     A dynamic multi-page atlas for gore textures. Textures are packed
 ///     whole, so SpriteFrame source rectangles map onto the packed region
 ///     with a constant offset; textures that do not fit fall back to
-///     vanilla-style sprite batch drawing.
+///     vanilla-style sprite batch drawing. Instances are grouped by their
+///     packed page so each page is drawn as one instanced batch.
 /// </summary>
 internal sealed class GoreAtlas : IDisposable
 {
-    private readonly record struct PackedEntry(Asset<Texture2D> Source, Texture2D Page, Rectangle Region);
+    private readonly record struct PackedEntry(Asset<Texture2D> Source, int PageIndex, Rectangle Region);
 
     internal const int PageSize = 2048;
 
@@ -32,7 +33,16 @@ internal sealed class GoreAtlas : IDisposable
     private int rowHeight;
     private bool disposed;
 
-    public Texture2D? Page { get; private set; }
+    /// <summary>
+    ///     The number of atlas pages allocated. Each page is drawn as its own
+    ///     instanced batch (instances are grouped by page).
+    /// </summary>
+    public int PageCount => pages.Count;
+
+    public Texture2D GetPage(int index)
+    {
+        return pages[index];
+    }
 
     /// <summary>
     ///     Marks a gore type for packing if it is not packed yet.
@@ -92,16 +102,16 @@ internal sealed class GoreAtlas : IDisposable
         }
     }
 
-    public bool TryGetRegion(int type, out Texture2D page, out Rectangle region)
+    public bool TryGetEntry(int type, out int pageIndex, out Rectangle region)
     {
         if (packed.TryGetValue(type, out var entry))
         {
-            page = entry.Page;
+            pageIndex = entry.PageIndex;
             region = entry.Region;
             return true;
         }
 
-        page = null!;
+        pageIndex = -1;
         region = default;
         return false;
     }
@@ -131,6 +141,11 @@ internal sealed class GoreAtlas : IDisposable
         }
 
         // Shelf packing with a 1px gutter against linear-sampling bleeding.
+        if (pages.Count == 0)
+        {
+            pages.Add(new(Main.graphics.GraphicsDevice, PageSize, PageSize));
+        }
+
         if (cursorX + width > PageSize)
         {
             cursorX = 0;
@@ -140,18 +155,14 @@ internal sealed class GoreAtlas : IDisposable
 
         if (cursorY + height > PageSize)
         {
-            pages.Add(Page = new(Main.graphics.GraphicsDevice, PageSize, PageSize));
+            pages.Add(new(Main.graphics.GraphicsDevice, PageSize, PageSize));
             cursorX = 0;
             cursorY = 0;
             rowHeight = 0;
         }
 
-        if (pages.Count == 0)
-        {
-            pages.Add(Page = new(Main.graphics.GraphicsDevice, PageSize, PageSize));
-        }
-
-        var page = Page!;
+        var pageIndex = pages.Count - 1;
+        var page = pages[pageIndex];
         var region = new Rectangle(cursorX, cursorY, width, height);
         cursorX += width + 1;
         rowHeight = Math.Max(rowHeight, height);
@@ -168,7 +179,7 @@ internal sealed class GoreAtlas : IDisposable
             ArrayPool<int>.Shared.Return(scratch);
         }
 
-        packed[type] = new(asset, page, region);
+        packed[type] = new(asset, pageIndex, region);
 
         return true;
     }
