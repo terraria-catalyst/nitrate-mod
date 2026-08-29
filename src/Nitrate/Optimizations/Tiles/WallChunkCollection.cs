@@ -28,7 +28,7 @@ internal sealed class WallChunkCollection : ChunkCollection
 
         using (target.Scope(clearColor: Color.Transparent))
         {
-            Vector2 chunkPositionWorld = new(key.X * ChunkSystem.ChunkSize, key.Y * ChunkSystem.ChunkSize);
+            FnaVector2 chunkPositionWorld = new(key.X * ChunkSystem.ChunkSize, key.Y * ChunkSystem.ChunkSize);
 
             var sizeTiles = ChunkSystem.ChunkSize / 16;
 
@@ -60,7 +60,7 @@ internal sealed class WallChunkCollection : ChunkCollection
 
                     if (AnimatedTileRegistry.IsWallPossiblyAnimated(tile.WallType))
                     {
-                        chunk.AnimatedPoints.Add(new AnimatedPoint(tileX, tileY, AnimatedPointType.AnimatedTile));
+                        chunk.AnimatedPoints.Add(new(tileX, tileY, AnimatedPointType.AnimatedTile));
                     }
                     else
                     {
@@ -117,10 +117,10 @@ internal sealed class WallChunkCollection : ChunkCollection
                 // Therefore this check needs to be made as it's more robust.
                 if (target.IsDisposed)
                 {
-                    throw new Exception("Attempted to render a disposed chunk.");
+                    throw new("Attempted to render a disposed chunk.");
                 }
 
-                Main.spriteBatch.Draw(target, new Vector2(chunkArea.X, chunkArea.Y) - screenPosition + new Vector2(Main.offScreenRange), Color.White);
+                Main.spriteBatch.Draw(target, new FnaVector2(chunkArea.X, chunkArea.Y) - screenPosition + new FnaVector2(Main.offScreenRange), Color.White);
             }
 
             Main.spriteBatch.End();
@@ -131,7 +131,7 @@ internal sealed class WallChunkCollection : ChunkCollection
     {
         var startTimestamp = Stopwatch.GetTimestamp();
 
-        var offscreenRange = new Vector2(Main.drawToScreen ? 0 : Main.offScreenRange);
+        var offscreenRange = new FnaVector2(Main.drawToScreen ? 0 : Main.offScreenRange);
 
         Main.tileBatch.End();
         using (Main.spriteBatch.Scope())

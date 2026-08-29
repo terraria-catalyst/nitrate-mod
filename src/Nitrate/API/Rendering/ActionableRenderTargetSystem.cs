@@ -150,7 +150,7 @@ public static class ActionableRenderTargetSystem
             {
                 if (target.HasContent)
                 {
-                    Main.spriteBatch.Draw(target.RenderTarget, Vector2.Zero, Color.White);
+                    Main.spriteBatch.Draw(target.RenderTarget, FnaVector2.Zero, Color.White);
                 }
             }
 

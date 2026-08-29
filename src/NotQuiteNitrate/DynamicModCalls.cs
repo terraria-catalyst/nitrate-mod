@@ -267,7 +267,7 @@ internal sealed class CallHandler : ModSystem
     {
         if (!calls.TryGetValue(mod, out var cache))
         {
-            calls[mod] = cache = new CallInfoCache();
+            calls[mod] = cache = new();
         }
 
         cache.AddCall(call);

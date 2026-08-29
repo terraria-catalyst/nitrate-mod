@@ -20,8 +20,8 @@ namespace NotQuiteNitrate.Patches;
 [UsedImplicitly(ImplicitUseKindFlags.InstantiatedWithFixedConstructorSignature)]
 internal sealed class FasterBfsPlotTile : ModSystem
 {
-    private static readonly ThreadLocal<Queue<PackedPoint32>> tl_queue = new(() => new Queue<PackedPoint32>(100));
-    private static readonly ThreadLocal<HashSet<PackedPoint32>> tl_visited = new(() => new HashSet<PackedPoint32>(100));
+    private static readonly ThreadLocal<Queue<PackedPoint32>> tl_queue = new(() => new(100));
+    private static readonly ThreadLocal<HashSet<PackedPoint32>> tl_visited = new(() => new(100));
 
     public override void Load()
     {
@@ -58,8 +58,8 @@ internal sealed class FasterBfsPlotTile : ModSystem
 
         try
         {
-            queue.Enqueue(new PackedPoint32(x, y));
-            visited.Add(new PackedPoint32(x, y));
+            queue.Enqueue(new(x, y));
+            visited.Add(new(x, y));
 
             while (queue.TryDequeue(out var current))
             {
@@ -75,10 +75,10 @@ internal sealed class FasterBfsPlotTile : ModSystem
 
                 var neighbors = (Span<PackedPoint32>)
                 [
-                    new PackedPoint32((short)(current.X - 1), current.Y),
-                    new PackedPoint32((short)(current.X + 1), current.Y),
-                    new PackedPoint32(current.X, (short)(current.Y - 1)),
-                    new PackedPoint32(current.X, (short)(current.Y + 1)),
+                    new((short)(current.X - 1), current.Y),
+                    new((short)(current.X + 1), current.Y),
+                    new(current.X, (short)(current.Y - 1)),
+                    new(current.X, (short)(current.Y + 1)),
                 ];
 
                 foreach (var neighbor in neighbors)

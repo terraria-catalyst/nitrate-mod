@@ -33,7 +33,7 @@ internal sealed class DustUpdateParallelismSystem : ModSystem
         base.OnModLoad();
 
         IL_Dust.UpdateDust += il => updateDustBody = il.Body;
-        updateDustFillerHook = new ILHook(update_dust_filler, UpdateDustFillerEdit);
+        updateDustFillerHook = new(update_dust_filler, UpdateDustFillerEdit);
         IL_Dust.UpdateDust += UpdateDustMakeThreadStaticParallel;
     }
 
@@ -60,7 +60,7 @@ internal sealed class DustUpdateParallelismSystem : ModSystem
 
         if (loopLabel is null)
         {
-            throw new Exception("Could not find loop label");
+            throw new("Could not find loop label");
         }
 
         c.GotoLabel(loopLabel);
@@ -99,7 +99,7 @@ internal sealed class DustUpdateParallelismSystem : ModSystem
     {
         if (updateDustBody is null)
         {
-            throw new Exception("Could not find Dust::UpdateDust method body");
+            throw new("Could not find Dust::UpdateDust method body");
         }
 
         ILCursor c = new(il);
@@ -117,7 +117,7 @@ internal sealed class DustUpdateParallelismSystem : ModSystem
 
         if (loopVariableIndex == -1)
         {
-            throw new Exception("Could not find loop variable index");
+            throw new("Could not find loop variable index");
         }
 
         // Find where the loop variable is initialized and use our inclusive

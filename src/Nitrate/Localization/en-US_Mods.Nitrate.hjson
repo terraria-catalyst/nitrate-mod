@@ -24,12 +24,27 @@ Configs: {
 
 		UsesAsyncSceneMetrics: {
 			Label: Uses Async Scene Metrics
-			Tooltip: ""
+			Tooltip: Splits the SceneMetrics checks of the tiles around the player across multiple frames, almost completely removing their overhead.
 		}
 
 		UsesFasterPylonSystem: {
 			Label: Uses Faster Pylon System
-			Tooltip: ""
+			Tooltip: Optimizes the pylon proximity system.
+		}
+
+		ExperimentalGoreRenderer: {
+			Label: Experimental gore renderer
+			Tooltip: Draws all gore through a single GPU-instanced draw call. Textures that do not fit the atlas fall back to vanilla drawing. Disable if gore visual glitches appear.
+		}
+
+		DebugProfiler: {
+			Label: Debug profiler
+			Tooltip: Measures wall times of Nitrate's systems and prints an averaged summary to chat every N frames. Zero cost when disabled.
+		}
+
+		DebugProfilerFlushIntervalFrames: {
+			Label: Profiler flush interval (frames)
+			Tooltip: How often (in frames) the profiler summary is printed. Clamped to 60-3600.
 		}
 	}
 }

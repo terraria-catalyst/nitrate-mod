@@ -6,47 +6,28 @@ namespace Nitrate.Utilities;
 
 internal static class SpriteBatchUtil
 {
-    public readonly struct SpriteBatchSnapshot
+    public readonly struct SpriteBatchSnapshot(
+        SpriteSortMode sortMode, BlendState blendState, SamplerState samplerState, DepthStencilState depthStencilState,
+        RasterizerState rasterizerState, Effect? effect, FnaMatrix transformMatrix)
     {
-        public SpriteSortMode SortMode { get; }
+        public SpriteSortMode SortMode { get; } = sortMode;
 
-        public BlendState BlendState { get; }
+        public BlendState BlendState { get; } = blendState;
 
-        public SamplerState SamplerState { get; }
+        public SamplerState SamplerState { get; } = samplerState;
 
-        public DepthStencilState DepthStencilState { get; }
+        public DepthStencilState DepthStencilState { get; } = depthStencilState;
 
-        public RasterizerState RasterizerState { get; }
+        public RasterizerState RasterizerState { get; } = rasterizerState;
 
-        public Effect? Effect { get; }
+        public Effect? Effect { get; } = effect;
 
-        public FnaMatrix TransformMatrix { get; }
-
-        public SpriteBatchSnapshot(SpriteSortMode sortMode, BlendState blendState, SamplerState samplerState, DepthStencilState depthStencilState, RasterizerState rasterizerState, Effect? effect, FnaMatrix transformMatrix)
-        {
-            SortMode = sortMode;
-            BlendState = blendState;
-            SamplerState = samplerState;
-            DepthStencilState = depthStencilState;
-            RasterizerState = rasterizerState;
-            Effect = effect;
-            TransformMatrix = transformMatrix;
-        }
+        public FnaMatrix TransformMatrix { get; } = transformMatrix;
     }
 
-    private sealed class TemporaryRestartContext : IDisposable
+    private sealed class TemporaryRestartContext(
+        SpriteBatch spriteBatch, GraphicsDevice graphicsDevice, SpriteBatchSnapshot snapshot) : IDisposable
     {
-        private readonly GraphicsDevice graphicsDevice;
-        private readonly SpriteBatchSnapshot snapshot;
-        private readonly SpriteBatch spriteBatch;
-
-        public TemporaryRestartContext(SpriteBatch spriteBatch, GraphicsDevice graphicsDevice, SpriteBatchSnapshot snapshot)
-        {
-            this.spriteBatch = spriteBatch;
-            this.graphicsDevice = graphicsDevice;
-            this.snapshot = snapshot;
-        }
-
         public void Dispose()
         {
             spriteBatch.End();
@@ -73,7 +54,7 @@ internal static class SpriteBatchUtil
             return false;
         }
 
-        snapshot = new SpriteBatchSnapshot(
+        snapshot = new(
             spriteBatch.sortMode,
             spriteBatch.blendState,
             spriteBatch.samplerState,

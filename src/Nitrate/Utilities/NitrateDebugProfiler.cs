@@ -11,10 +11,11 @@ using Terraria.ModLoader;
 namespace Nitrate.Utilities;
 
 /// <summary>
-///     TEMPORARY debug instrumentation for the FPS investigation: aggregates
-///     per-section wall times and flushes an averaged summary every ~5
-///     seconds (one compact line to chat, full detail to the log).
-///     Remove once the regression is found.
+///     Optional debug instrumentation for Nitrate's systems: aggregates
+///     per-section wall times and flushes an averaged summary every N
+///     frames (one compact line to chat, full detail to the log).
+///     Enabled via the DebugProfiler config option; all methods are
+///     no-ops when disabled.
 /// </summary>
 internal static class NitrateDebugProfiler
 {
@@ -25,21 +26,31 @@ internal static class NitrateDebugProfiler
         public long Count;
     }
 
-    private const int FlushIntervalFrames = 300;
-
     private static readonly ConcurrentDictionary<string, Stats> stats = new();
     private static int frames;
     private static long lastTick;
     internal static long lastDoDrawEnd;
 
+    public static bool Enabled => NitrateMod.Configuration.DebugProfiler;
+
     public static long Begin()
     {
+        if (!Enabled)
+        {
+            return 0;
+        }
+
         return Stopwatch.GetTimestamp();
     }
 
     public static void Record(string name, double ms)
     {
-        var entry = stats.GetOrAdd(name, static _ => new Stats());
+        if (!Enabled)
+        {
+            return;
+        }
+
+        var entry = stats.GetOrAdd(name, static _ => new());
 
         lock (entry)
         {
@@ -56,6 +67,14 @@ internal static class NitrateDebugProfiler
 
     public static void TickFrame()
     {
+        if (!Enabled)
+        {
+            frames = 0;
+            return;
+        }
+
+        var flushInterval = Math.Clamp(NitrateMod.Configuration.DebugProfilerFlushIntervalFrames, 60, 3600);
+
         // True frame period: time between consecutive update-phase ticks.
         var now = Stopwatch.GetTimestamp();
 
@@ -66,7 +85,7 @@ internal static class NitrateDebugProfiler
 
         lastTick = now;
 
-        if (++frames < FlushIntervalFrames)
+        if (++frames < flushInterval)
         {
             return;
         }
@@ -95,7 +114,7 @@ internal static class NitrateDebugProfiler
         var gen2 = GC.CollectionCount(2);
         var pauseMs = GC.GetTotalPauseDuration().TotalMilliseconds;
 
-        StringBuilder log = new($"[Nitrate debug] sections over the last {FlushIntervalFrames} frames (sorted by total):");
+        StringBuilder log = new($"[Nitrate debug] sections over the last {flushInterval} frames (sorted by total):");
 
         foreach (var row in rows)
         {

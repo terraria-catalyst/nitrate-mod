@@ -77,39 +77,29 @@ internal class SceneMetricsParallelismSystem : ModSystem
                             _tileCounts[tile.type]++;
                         }
 
-                        if (tile.type == 215 && tile.frameY < 36)
+                        switch (tile.type)
                         {
-                            HasCampfire = true;
-                        }
-
-                        if (tile.type == 49 && tile.frameX < 18)
-                        {
-                            num++;
-                        }
-
-                        if (tile.type == 372 && tile.frameX < 18)
-                        {
-                            num2++;
-                        }
-
-                        if (tile.type == 646 && tile.frameX < 18)
-                        {
-                            num3++;
-                        }
-
-                        if (tile.type == 405 && tile.frameX < 54)
-                        {
-                            HasCampfire = true;
-                        }
-
-                        if (tile.type == 506 && tile.frameX < 72)
-                        {
-                            HasCatBast = true;
-                        }
-
-                        if (tile.type == 42 && tile.frameY >= 324 && tile.frameY <= 358)
-                        {
-                            HasHeartLantern = true;
+                            case 215 when tile.frameY < 36:
+                                HasCampfire = true;
+                                break;
+                            case 49 when tile.frameX < 18:
+                                num++;
+                                break;
+                            case 372 when tile.frameX < 18:
+                                num2++;
+                                break;
+                            case 646 when tile.frameX < 18:
+                                num3++;
+                                break;
+                            case 405 when tile.frameX < 54:
+                                HasCampfire = true;
+                                break;
+                            case 506 when tile.frameX < 72:
+                                HasCatBast = true;
+                                break;
+                            case 42 when tile.frameY >= 324 && tile.frameY <= 358:
+                                HasHeartLantern = true;
+                                break;
                         }
 
                         if (tile.type == 42 && tile.frameY >= 252 && tile.frameY <= 286)
@@ -136,13 +126,13 @@ internal class SceneMetricsParallelismSystem : ModSystem
 
                         if (settings.ScanOreFinderData && Main.tileOreFinderPriority[tile.type] != 0)
                         {
-                            _oreFinderTileLocations.Add(new Point(i, j));
+                            _oreFinderTileLocations.Add(new(i, j));
                         }
 
                         var modTile = TileLoader.GetTile(tile.type);
                         if (modTile != null)
                         {
-                            nearbyEffectPendingUpdates.Add(new Tuple<int, int, int, bool>(i, j, tile.type, false));
+                            nearbyEffectPendingUpdates.Add(new(i, j, tile.type, false));
                         }
                     }
                 }
@@ -281,7 +271,7 @@ internal class SceneMetricsParallelismSystem : ModSystem
                         var modTile = TileLoader.GetTile(tile2.type);
                         if (modTile != null)
                         {
-                            nearbyEffectPendingUpdates.Add(new Tuple<int, int, int, bool>(k, l, tile2.type, true));
+                            nearbyEffectPendingUpdates.Add(new(k, l, tile2.type, true));
                         }
                     }
                 }
@@ -387,7 +377,7 @@ internal class SceneMetricsParallelismSystem : ModSystem
                         {
                             var metrics = new SilentSceneMetrics();
                             metrics.ScanAndExportToMain(
-                                new SceneMetricsScanSettings
+                                new()
                                 {
                                     VisualScanArea = copy,
                                     BiomeScanCenterPositionInWorld = Main.LocalPlayer.Center,

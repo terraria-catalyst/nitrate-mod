@@ -33,4 +33,10 @@ internal sealed class NullConfiguration : IConfiguration
         get => false;
         set { }
     }
+
+    bool IConfiguration.ExperimentalGoreRenderer => false;
+
+    bool IConfiguration.DebugProfiler => false;
+
+    int IConfiguration.DebugProfilerFlushIntervalFrames => 300;
 }

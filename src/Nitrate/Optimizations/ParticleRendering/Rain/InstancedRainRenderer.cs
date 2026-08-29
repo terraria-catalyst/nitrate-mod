@@ -21,7 +21,7 @@ internal class InstancedRainRenderer : AbstractInstancedParticleRenderer<Particl
 
     public InstancedRainRenderer() : base(Main.maxRain, rain_target)
     {
-        InstanceParticleRenderer = new Lazy<Effect>(() => Mod.Assets.Request<Effect>("Assets/Effects/InstancedParticleRenderer", AssetRequestMode.ImmediateLoad).Value);
+        InstanceParticleRenderer = new(() => Mod.Assets.Request<Effect>("Assets/Effects/InstancedParticleRenderer", AssetRequestMode.ImmediateLoad).Value);
     }
 
     protected override Lazy<Effect> InstanceParticleRenderer { get; }
@@ -78,7 +78,7 @@ internal class InstancedRainRenderer : AbstractInstancedParticleRenderer<Particl
                 // Vanilla Main.DrawRain runs under a parameterless
                 // spriteBatch.Begin() (identity transform), so rain is never
                 // zoomed. The render target is blitted 1:1 afterwards.
-                InstanceParticleRenderer.Value.Parameters["transformMatrix"].SetValue(Matrix.Identity);
+                InstanceParticleRenderer.Value.Parameters["transformMatrix"].SetValue(FnaMatrix.Identity);
                 InstanceParticleRenderer.Value.Parameters["dustTexture"].SetValue(ParticleAtlas);
 
                 SetInstanceData(out var activeCount);
@@ -99,7 +99,7 @@ internal class InstancedRainRenderer : AbstractInstancedParticleRenderer<Particl
                 // Vanilla uses a per-rain texture for modded water styles,
                 // which cannot live in the shared atlas: draw those the
                 // vanilla way (identity transform, linear sampling).
-                Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, DepthStencilState.None, RasterizerState.CullNone, null, Matrix.Identity);
+                Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, DepthStencilState.None, RasterizerState.CullNone, null, FnaMatrix.Identity);
                 for (var i = 0; i < Main.maxRain; i++)
                 {
                     var rain = Main.rain[i];
@@ -123,7 +123,7 @@ internal class InstancedRainRenderer : AbstractInstancedParticleRenderer<Particl
                         color *= 1f - Main.shimmerAlpha;
                     }
 
-                    Main.spriteBatch.Draw(texture, rain.position - Main.screenPosition, new Rectangle(rain.type * 4, 0, 2, 40), color, rain.rotation, Vector2.Zero, rain.scale, SpriteEffects.None, 0f);
+                    Main.spriteBatch.Draw(texture, rain.position - Main.screenPosition, new Rectangle(rain.type * 4, 0, 2, 40), color, rain.rotation, FnaVector2.Zero, rain.scale, SpriteEffects.None, 0f);
                 }
 
                 Main.spriteBatch.End();
@@ -173,7 +173,7 @@ internal class InstancedRainRenderer : AbstractInstancedParticleRenderer<Particl
                             color *= 1f - Main.shimmerAlpha;
                         }
 
-                        Particles[i] = new ParticleInstance(world, new Vector4(uvX, uvY, uvW, uvZ), color.ToVector4());
+                        Particles[i] = new(world, new(uvX, uvY, uvW, uvZ), color.ToVector4());
                     }
                     else
                     {

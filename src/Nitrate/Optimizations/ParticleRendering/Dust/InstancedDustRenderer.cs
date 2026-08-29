@@ -22,7 +22,7 @@ internal sealed class InstancedDustRenderer : AbstractInstancedParticleRenderer<
 
     public InstancedDustRenderer() : base(Main.maxDust, dust_target)
     {
-        InstanceParticleRenderer = new Lazy<Effect>(() => Mod.Assets.Request<Effect>("Assets/Effects/InstancedParticleRenderer", AssetRequestMode.ImmediateLoad).Value);
+        InstanceParticleRenderer = new(() => Mod.Assets.Request<Effect>("Assets/Effects/InstancedParticleRenderer", AssetRequestMode.ImmediateLoad).Value);
     }
 
     protected override Lazy<Effect> InstanceParticleRenderer { get; }
@@ -198,7 +198,7 @@ internal sealed class InstancedDustRenderer : AbstractInstancedParticleRenderer<
                             continue;
                         }
 
-                        Particles[i] = new ParticleInstance(world, new Vector4(uvX, uvY, uvW, uvZ), dustColor.ToVector4());
+                        Particles[i] = new(world, new(uvX, uvY, uvW, uvZ), dustColor.ToVector4());
                     }
                     else
                     {
@@ -299,7 +299,7 @@ internal sealed class InstancedDustRenderer : AbstractInstancedParticleRenderer<
                 var trailPosition = dust.position - dust.velocity * j;
                 var trailScale = dust.scale * (1f - j / 10f);
                 var trailColor = dust.GetAlpha(Lighting.GetColor((int)(dust.position.X + 4.0) / 16, (int)(dust.position.Y + 4.0) / 16));
-                spriteBatch.Draw(texture, trailPosition - Main.screenPosition, dust.frame, trailColor, dust.rotation, new FnaVector2(4f, 4f), trailScale, SpriteEffects.None, 0f);
+                spriteBatch.Draw(texture, trailPosition - Main.screenPosition, dust.frame, trailColor, dust.rotation, new(4f, 4f), trailScale, SpriteEffects.None, 0f);
             }
         }
         else if (dust.type == 278)
@@ -318,7 +318,7 @@ internal sealed class InstancedDustRenderer : AbstractInstancedParticleRenderer<
                 var trailPosition = dust.position - dust.velocity * k;
                 var trailScale = dust.scale * (1f - k / 10f);
                 var trailColor = dust.GetAlpha(Lighting.GetColor((int)(dust.position.X + 4f) / 16, (int)(dust.position.Y + 4f) / 16));
-                spriteBatch.Draw(texture, trailPosition - Main.screenPosition, dust.frame, trailColor, dust.rotation, new FnaVector2(4f, 4f), trailScale, SpriteEffects.None, 0f);
+                spriteBatch.Draw(texture, trailPosition - Main.screenPosition, dust.frame, trailColor, dust.rotation, new(4f, 4f), trailScale, SpriteEffects.None, 0f);
             }
         }
         else if (dust.type is >= 219 and <= 223 && dust.fadeIn == 0f)
@@ -337,7 +337,7 @@ internal sealed class InstancedDustRenderer : AbstractInstancedParticleRenderer<
                 var trailPosition = dust.position - dust.velocity * l;
                 var trailScale = dust.scale * (1f - l / 10f);
                 var trailColor = dust.GetAlpha(Lighting.GetColor((int)(dust.position.X + 4.0) / 16, (int)(dust.position.Y + 4.0) / 16));
-                spriteBatch.Draw(texture, trailPosition - Main.screenPosition, dust.frame, trailColor, dust.rotation, new FnaVector2(4f, 4f), trailScale, SpriteEffects.None, 0f);
+                spriteBatch.Draw(texture, trailPosition - Main.screenPosition, dust.frame, trailColor, dust.rotation, new(4f, 4f), trailScale, SpriteEffects.None, 0f);
             }
         }
         else if (dust.type == 264 && dust.fadeIn == 0f)
@@ -355,9 +355,9 @@ internal sealed class InstancedDustRenderer : AbstractInstancedParticleRenderer<
                 var trailPosition = dust.position - dust.velocity * m;
                 var trailScale = dust.scale * (1f - m / 10f);
                 var trailColor = dust.GetAlpha(Lighting.GetColor((int)(dust.position.X + 4.0) / 16, (int)(dust.position.Y + 4.0) / 16)) * 0.3f;
-                spriteBatch.Draw(texture, trailPosition - Main.screenPosition, dust.frame, trailColor, dust.rotation, new FnaVector2(5f), trailScale, SpriteEffects.None, 0f);
+                spriteBatch.Draw(texture, trailPosition - Main.screenPosition, dust.frame, trailColor, dust.rotation, new(5f), trailScale, SpriteEffects.None, 0f);
                 trailColor = dust.GetColor(trailColor);
-                spriteBatch.Draw(texture, trailPosition - Main.screenPosition, dust.frame, trailColor, dust.rotation, new FnaVector2(5f), trailScale, SpriteEffects.None, 0f);
+                spriteBatch.Draw(texture, trailPosition - Main.screenPosition, dust.frame, trailColor, dust.rotation, new(5f), trailScale, SpriteEffects.None, 0f);
             }
         }
         else if ((dust.type == 226 || dust.type == 272) && dust.fadeIn == 0f)
@@ -376,7 +376,7 @@ internal sealed class InstancedDustRenderer : AbstractInstancedParticleRenderer<
                 var trailPosition = dust.position - dust.velocity * n;
                 var trailScale = dust.scale * (1f - n / 10f);
                 var trailColor = dust.GetAlpha(Lighting.GetColor((int)(dust.position.X + 4.0) / 16, (int)(dust.position.Y + 4.0) / 16));
-                spriteBatch.Draw(texture, trailPosition - Main.screenPosition, dust.frame, trailColor, dust.rotation, new FnaVector2(4f, 4f), trailScale, SpriteEffects.None, 0f);
+                spriteBatch.Draw(texture, trailPosition - Main.screenPosition, dust.frame, trailColor, dust.rotation, new(4f, 4f), trailScale, SpriteEffects.None, 0f);
             }
         }
 
@@ -396,7 +396,7 @@ internal sealed class InstancedDustRenderer : AbstractInstancedParticleRenderer<
 
         var drawColor = lightColor;
 
-        spriteBatch.Draw(texture, dust.position - Main.screenPosition, dust.frame, drawColor, dust.GetVisualRotation(), new FnaVector2(4f, 4f), scale, SpriteEffects.None, 0f);
+        spriteBatch.Draw(texture, dust.position - Main.screenPosition, dust.frame, drawColor, dust.GetVisualRotation(), new(4f, 4f), scale, SpriteEffects.None, 0f);
 
         if (dust.color.PackedValue != 0)
         {
@@ -404,7 +404,7 @@ internal sealed class InstancedDustRenderer : AbstractInstancedParticleRenderer<
 
             if (colorOverlay.PackedValue != 0)
             {
-                spriteBatch.Draw(texture, dust.position - Main.screenPosition, dust.frame, colorOverlay, dust.GetVisualRotation(), new FnaVector2(4f, 4f), scale, SpriteEffects.None, 0f);
+                spriteBatch.Draw(texture, dust.position - Main.screenPosition, dust.frame, colorOverlay, dust.GetVisualRotation(), new(4f, 4f), scale, SpriteEffects.None, 0f);
             }
         }
 

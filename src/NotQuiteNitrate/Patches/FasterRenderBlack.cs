@@ -156,8 +156,8 @@ public sealed class FasterRenderBlack : ModSystem
                         {
                             draw_calls.Enqueue(
                                 (
-                                    new Vector2((segmentStart << 4) + screenOffset, (y << 4) + screenOffset),
-                                    new Rectangle(0, 0, (x - segmentStart) << 4, 16)
+                                    new((segmentStart << 4) + screenOffset, (y << 4) + screenOffset),
+                                    new(0, 0, (x - segmentStart) << 4, 16)
                                 )
                             );
                         }

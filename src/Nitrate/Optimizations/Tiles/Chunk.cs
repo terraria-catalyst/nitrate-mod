@@ -4,14 +4,9 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace Nitrate.Optimizations;
 
-internal sealed class Chunk : IDisposable
+internal sealed class Chunk(RenderTarget2D renderTarget) : IDisposable
 {
-    public Chunk(RenderTarget2D renderTarget)
-    {
-        RenderTarget = renderTarget;
-    }
-
-    public RenderTarget2D RenderTarget { get; }
+    public RenderTarget2D RenderTarget { get; } = renderTarget;
 
     public List<AnimatedPoint> AnimatedPoints { get; } = new();
 

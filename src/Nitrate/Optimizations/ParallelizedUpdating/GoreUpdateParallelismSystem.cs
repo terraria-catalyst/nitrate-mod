@@ -54,7 +54,7 @@ internal sealed class GoreUpdateParallelismSystem : ModSystem
 
         if (!postUpdateCursor.TryGotoNext(MoveType.Before, x => x.MatchCallOrCallvirt(typeof(SystemLoader), nameof(SystemLoader.PostUpdateGores))))
         {
-            throw new Exception("Could not find PostUpdateGores call in Main.DoUpdateInWorld");
+            throw new("Could not find PostUpdateGores call in Main.DoUpdateInWorld");
         }
 
         postUpdateCursor.MarkLabel(afterLoop);
@@ -99,7 +99,7 @@ internal sealed class GoreUpdateParallelismSystem : ModSystem
                         catch
                         {
                             // Vanilla error recovery: reset the gore slot.
-                            Main.gore[m] = new Gore();
+                            Main.gore[m] = new();
                         }
                     }
                 }

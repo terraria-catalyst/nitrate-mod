@@ -23,13 +23,28 @@ Configs: {
 		}
 
 		UsesAsyncSceneMetrics: {
-			// Label: Uses Async Scene Metrics
-			// Tooltip: ""
+			Label: Métricas de Cena Assíncronas
+			Tooltip: Divide as verificações de blocos próximos ao jogador (SceneMetrics) em vários quadros, removendo quase todo o custo.
 		}
 
 		UsesFasterPylonSystem: {
-			// Label: Uses Faster Pylon System
-			// Tooltip: ""
+			Label: Sistema de Pilares Mais Rápido
+			Tooltip: Otimiza o funcionamento dos pilões.
+		}
+
+		ExperimentalGoreRenderer: {
+			Label: Renderizador de gore experimental
+			Tooltip: Desenha todo o gore em uma única chamada de GPU instanciada. Texturas que não couberem no atlas caem de volta para o desenho vanilla. Desative se houver falhas visuais no gore.
+		}
+
+		DebugProfiler: {
+			Label: Criador de perfil de depuração
+			Tooltip: Mede os tempos dos sistemas do Nitrate e imprime um resumo médio no chat a cada N quadros. Sem custo quando desativado.
+		}
+
+		DebugProfilerFlushIntervalFrames: {
+			Label: Intervalo de descarga do criador de perfil (quadros)
+			Tooltip: Com que frequência (em quadros) o resumo é impresso. Limitado a 60-3600.
 		}
 	}
 }
@@ -37,8 +52,8 @@ Configs: {
 Menu: {
 	NitrateWarning:
 		'''
-		Tenha em mente que Nitrate ainda está em desenvolvimento ativo. 
-		Recursos podem estar quebrados, ajustados ou removidos/renovados completamente. 
+		Tenha em mente que Nitrate ainda está em desenvolvimento ativo.
+		Recursos podem estar quebrados, ajustados ou removidos/renovados completamente.
 		Por favor, reporte qualquer problema encontrado e lembre-se de que seu jogo pode crashar!
 		'''
 	GiveUsMoney: Considere nos apoiar!

@@ -66,14 +66,14 @@ internal static class ModifiedTileDrawing
             if (TileLoader.PreDraw(j, i, type, Main.spriteBatch))
             {
                 AddSpecialPointsForTile(tile, x, y);
-                DrawSingleTile_Inner(vanilla, solid, x, y, screenPosition, Vector2.Zero, tile, type);
+                DrawSingleTile_Inner(vanilla, solid, x, y, screenPosition, FnaVector2.Zero, tile, type);
             }
 
             TileLoader.PostDraw(j, i, type, Main.spriteBatch);
         }
         else
         {
-            DrawSingleTile_Inner(vanilla, solid, x, y, screenPosition, Vector2.Zero, tile, type);
+            DrawSingleTile_Inner(vanilla, solid, x, y, screenPosition, FnaVector2.Zero, tile, type);
         }
     }
 
@@ -148,7 +148,7 @@ internal static class ModifiedTileDrawing
 
                 if (IsActiveAndNotPaused && Main.instance.TilesRenderer._rand.NextBool(30))
                 {
-                    var dust = Dust.NewDustDirect(new Vector2(x * 16, y * 16), 16, 16, DustID.RedTorch, 0f, 0f, 100, default(Color), 0.3f);
+                    var dust = Dust.NewDustDirect(new(x * 16, y * 16), 16, 16, DustID.RedTorch, 0f, 0f, 100, default(Color), 0.3f);
                     dust.fadeIn = 1f;
                     dust.velocity *= 0.1f;
                     dust.noLight = true;
@@ -170,7 +170,7 @@ internal static class ModifiedTileDrawing
 
                 if (IsActiveAndNotPaused && Main.instance.TilesRenderer._rand.NextBool(60))
                 {
-                    var dust = Dust.NewDustDirect(new Vector2(x * 16, y * 16), 16, 16, DustID.TreasureSparkle, 0f, 0f, 150, default(Color), 0.3f);
+                    var dust = Dust.NewDustDirect(new(x * 16, y * 16), 16, 16, DustID.TreasureSparkle, 0f, 0f, 150, default(Color), 0.3f);
                     dust.fadeIn = 1f;
                     dust.velocity *= 0.1f;
                     dust.noLight = true;
@@ -200,7 +200,7 @@ internal static class ModifiedTileDrawing
 
                     if (IsActiveAndNotPaused && Main.instance.TilesRenderer._rand.NextBool(480))
                     {
-                        var dust = Dust.NewDustDirect(new Vector2(x * 16, y * 16), 16, 16, DustID.RainbowMk2, 0f, 0f, 150, sightColor, 1.5f);
+                        var dust = Dust.NewDustDirect(new(x * 16, y * 16), 16, 16, DustID.RainbowMk2, 0f, 0f, 150, sightColor, 1.5f);
                         dust.noGravity = true;
                         dust.fadeIn = 1f;
                         dust.velocity *= 0.1f;
@@ -236,11 +236,11 @@ internal static class ModifiedTileDrawing
                 _ => 0,
             };
 
-            Main.spriteBatch.Draw(TextureAssets.ShroomCap.Value, new Vector2(x * 16 - (int)screenPosition.X - 22, y * 16 - (int)screenPosition.Y - 26) + screenOffset, new Rectangle(num15 * 62, 0, 60, 42), Lighting.GetColor(x, y), 0f, TileDrawing._zero, 1f, drawData.tileSpriteEffect, 0f);
+            Main.spriteBatch.Draw(TextureAssets.ShroomCap.Value, new FnaVector2(x * 16 - (int)screenPosition.X - 22, y * 16 - (int)screenPosition.Y - 26) + screenOffset, new Rectangle(num15 * 62, 0, 60, 42), Lighting.GetColor(x, y), 0f, TileDrawing._zero, 1f, drawData.tileSpriteEffect, 0f);
         }
 
         Rectangle rectangle = new(drawData.tileFrameX + drawData.addFrX, drawData.tileFrameY + drawData.addFrY, drawData.tileWidth, drawData.tileHeight - drawData.halfBrickHeight);
-        var vector = new Vector2(x * 16 - (int)screenPosition.X - (drawData.tileWidth - 16f) / 2f, y * 16 - (int)screenPosition.Y + drawData.tileTop + drawData.halfBrickHeight) + screenOffset;
+        var vector = new FnaVector2(x * 16 - (int)screenPosition.X - (drawData.tileWidth - 16f) / 2f, y * 16 - (int)screenPosition.Y + drawData.tileTop + drawData.halfBrickHeight) + screenOffset;
 
         // When baking chunk render targets (vanilla == false) the sprite batch
         // is chunk-local, so draws queued by DrawEffects hooks would land in
@@ -312,7 +312,7 @@ internal static class ModifiedTileDrawing
 
             case 129:
             {
-                drawData.finalColor = new Color(255, 255, 255, 100);
+                drawData.finalColor = new(255, 255, 255, 100);
                 const int num17 = 2;
 
                 if (drawData.tileFrameX >= 324)
@@ -438,7 +438,7 @@ internal static class ModifiedTileDrawing
                     break;
 
                 case 350:
-                    color2 = new Color(new Vector4((float)((0.0 - Math.Cos((int)(num19 / 6.283) % 3 == 1 ? num19 : 0.0)) * 0.2 + 0.2)));
+                    color2 = new(new Vector4((float)((0.0 - Math.Cos((int)(num19 / 6.283) % 3 == 1 ? num19 : 0.0)) * 0.2 + 0.2)));
 
                     break;
 
@@ -480,7 +480,7 @@ internal static class ModifiedTileDrawing
                 case 627:
                 case 628:
                 case 692:
-                    color2 = new Color(Main.DiscoR, Main.DiscoG, Main.DiscoB);
+                    color2 = new(Main.DiscoR, Main.DiscoG, Main.DiscoB);
 
                     break;
 
@@ -491,7 +491,7 @@ internal static class ModifiedTileDrawing
                     break;
 
                 case 391:
-                    color2 = new Color(250, 250, 250, 200);
+                    color2 = new(250, 250, 250, 200);
 
                     break;
 
@@ -530,14 +530,14 @@ internal static class ModifiedTileDrawing
                             new Rectangle(drawData.tileFrameX + drawData.addFrX, drawData.tileFrameY + drawData.addFrY + num2, drawData.tileWidth, drawData.tileHeight),
                             color2,
                             0f,
-                            Vector2.Zero,
+                            FnaVector2.Zero,
                             1f,
                             SpriteEffects.None,
                             0f
                         );
                     }
 
-                    color2 = new Color(255, 255, 255, 100);
+                    color2 = new(255, 255, 255, 100);
 
                     break;
                 }
@@ -547,7 +547,7 @@ internal static class ModifiedTileDrawing
             {
                 if (drawData.tileCache.slope() == 0 && !drawData.tileCache.halfBrick())
                 {
-                    Main.spriteBatch.Draw(drawData.drawTexture, vector, new Rectangle(drawData.tileFrameX + drawData.addFrX, drawData.tileFrameY + drawData.addFrY, drawData.tileWidth, drawData.tileHeight), color2, 0f, Vector2.Zero, 1f, SpriteEffects.None, 0f);
+                    Main.spriteBatch.Draw(drawData.drawTexture, vector, new Rectangle(drawData.tileFrameX + drawData.addFrX, drawData.tileFrameY + drawData.addFrY, drawData.tileWidth, drawData.tileHeight), color2, 0f, FnaVector2.Zero, 1f, SpriteEffects.None, 0f);
                 }
                 else if (drawData.tileCache.halfBrick())
                 {
@@ -566,7 +566,7 @@ internal static class ModifiedTileDrawing
                             value.X = 324;
                         }
 
-                        Main.spriteBatch.Draw(drawData.drawTexture, vector + new Vector2(0f, 16f), value, color2, 0f, TileDrawing._zero, 1f, drawData.tileSpriteEffect, 0f);
+                        Main.spriteBatch.Draw(drawData.drawTexture, vector + new FnaVector2(0f, 16f), value, color2, 0f, TileDrawing._zero, 1f, drawData.tileSpriteEffect, 0f);
                     }
                     else if (drawData.tileCache.slope() == 2 && Main.tile[x - 1, y + 1].active() && Main.tileSolid[Main.tile[x - 1, y + 1].type] && Main.tile[x - 1, y + 1].slope() != 1 && !Main.tile[x - 1, y + 1].halfBrick() && (!Main.tile[x, y + 1].active() || (Main.tile[x, y + 1].blockType() != 0 && Main.tile[x, y + 1].blockType() != 4) || (!TileID.Sets.BlocksStairs[Main.tile[x, y + 1].type] && !TileID.Sets.BlocksStairsAbove[Main.tile[x, y + 1].type])))
                     {
@@ -577,7 +577,7 @@ internal static class ModifiedTileDrawing
                             value2.X = 306;
                         }
 
-                        Main.spriteBatch.Draw(drawData.drawTexture, vector + new Vector2(0f, 16f), value2, color2, 0f, TileDrawing._zero, 1f, drawData.tileSpriteEffect, 0f);
+                        Main.spriteBatch.Draw(drawData.drawTexture, vector + new FnaVector2(0f, 16f), value2, color2, 0f, TileDrawing._zero, 1f, drawData.tileSpriteEffect, 0f);
                     }
                 }
                 else if (TileID.Sets.HasSlopeFrames[drawData.tileCache.type])
@@ -625,17 +625,17 @@ internal static class ModifiedTileDrawing
                                 break;
                         }
 
-                        Main.spriteBatch.Draw(drawData.drawTexture, vector + new Vector2(num9, i * num5 + num6), new Rectangle(drawData.tileFrameX + drawData.addFrX + num9, drawData.tileFrameY + drawData.addFrY + num8, num5, num7), color2, 0f, TileDrawing._zero, 1f, drawData.tileSpriteEffect, 0f);
+                        Main.spriteBatch.Draw(drawData.drawTexture, vector + new FnaVector2(num9, i * num5 + num6), new Rectangle(drawData.tileFrameX + drawData.addFrX + num9, drawData.tileFrameY + drawData.addFrY + num8, num5, num7), color2, 0f, TileDrawing._zero, 1f, drawData.tileSpriteEffect, 0f);
                     }
 
                     var num10 = num4 <= 2 ? 14 : 0;
-                    Main.spriteBatch.Draw(drawData.drawTexture, vector + new Vector2(0f, num10), new Rectangle(drawData.tileFrameX + drawData.addFrX, drawData.tileFrameY + drawData.addFrY + num10, 16, 2), color2, 0f, TileDrawing._zero, 1f, drawData.tileSpriteEffect, 0f);
+                    Main.spriteBatch.Draw(drawData.drawTexture, vector + new FnaVector2(0f, num10), new Rectangle(drawData.tileFrameX + drawData.addFrX, drawData.tileFrameY + drawData.addFrY + num10, 16, 2), color2, 0f, TileDrawing._zero, 1f, drawData.tileSpriteEffect, 0f);
                 }
             }
 
             if (drawData.glowTexture != null)
             {
-                var position = new Vector2(x * 16 - (int)screenPosition.X - (drawData.tileWidth - 16f) / 2f, y * 16 - (int)screenPosition.Y + drawData.tileTop) + screenOffset;
+                var position = new FnaVector2(x * 16 - (int)screenPosition.X - (drawData.tileWidth - 16f) / 2f, y * 16 - (int)screenPosition.Y + drawData.tileTop) + screenOffset;
 
                 if (TileID.Sets.Platforms[drawData.typeCache])
                 {
@@ -653,7 +653,7 @@ internal static class ModifiedTileDrawing
 
                 Main.spriteBatch.Draw(
                     highlightTexture,
-                    new Vector2(x * 16 - (int)screenPosition.X - (drawData.tileWidth - 16f) / 2f + num11, y * 16 - (int)screenPosition.Y + drawData.tileTop + num13) + screenOffset,
+                    new FnaVector2(x * 16 - (int)screenPosition.X - (drawData.tileWidth - 16f) / 2f + num11, y * 16 - (int)screenPosition.Y + drawData.tileTop + num13) + screenOffset,
                     sourceRectangle,
                     highlightColor,
                     0f,
@@ -687,7 +687,7 @@ internal static class ModifiedTileDrawing
 
             if (tileDrawTexture != null)
             {
-                Main.spriteBatch.Draw(tileDrawTexture, new FnaVector2(tileX * 16 - (int)screenPosition.X, tileY * 16 - (int)screenPosition.Y) + screenOffset, new Rectangle(90, y, 16, 16), drawData.tileLight, 0f, default(Vector2), 1f, drawData.tileSpriteEffect, 0f);
+                Main.spriteBatch.Draw(tileDrawTexture, new FnaVector2(tileX * 16 - (int)screenPosition.X, tileY * 16 - (int)screenPosition.Y) + screenOffset, new Rectangle(90, y, 16, 16), drawData.tileLight, 0f, default(FnaVector2), 1f, drawData.tileSpriteEffect, 0f);
             }
         }
 
@@ -946,7 +946,7 @@ internal static class ModifiedTileDrawing
 
                             if (tile.type == drawData.typeCache)
                             {
-                                value = new Rectangle(90 + drawData.addFrX, drawData.addFrY, 16, 8);
+                                value = new(90 + drawData.addFrX, drawData.addFrY, 16, 8);
                             }
                         }
                     }
@@ -1575,11 +1575,11 @@ internal static class ModifiedTileDrawing
 
                 if (tile.wall == 346)
                 {
-                    vertices.TopRightColor = vertices.TopLeftColor = vertices.BottomRightColor = vertices.BottomLeftColor = new Color((byte)Main.DiscoR, (byte)Main.DiscoG, (byte)Main.DiscoB);
+                    vertices.TopRightColor = vertices.TopLeftColor = vertices.BottomRightColor = vertices.BottomLeftColor = new((byte)Main.DiscoR, (byte)Main.DiscoG, (byte)Main.DiscoB);
                 }
                 else if (tile.wall == 44)
                 {
-                    vertices.TopRightColor = vertices.TopLeftColor = vertices.BottomRightColor = vertices.BottomLeftColor = new Color((byte)Main.DiscoR, (byte)Main.DiscoG, (byte)Main.DiscoB);
+                    vertices.TopRightColor = vertices.TopLeftColor = vertices.BottomRightColor = vertices.BottomLeftColor = new((byte)Main.DiscoR, (byte)Main.DiscoG, (byte)Main.DiscoB);
                 }
                 else
                 {
@@ -1598,10 +1598,10 @@ internal static class ModifiedTileDrawing
 
                 if (!vanilla)
                 {
-                    vertices = new VertexColors(Color.White);
+                    vertices = new(Color.White);
                 }
 
-                Main.tileBatch.Draw(tileDrawTexture, new Vector2(x * 16 - (int)screenPosition.X - 8, y * 16 - (int)screenPosition.Y - 8), value, vertices, Vector2.Zero, 1f, SpriteEffects.None);
+                Main.tileBatch.Draw(tileDrawTexture, new(x * 16 - (int)screenPosition.X - 8, y * 16 - (int)screenPosition.Y - 8), value, vertices, FnaVector2.Zero, 1f, SpriteEffects.None);
             }
             else
             {
@@ -1609,7 +1609,7 @@ internal static class ModifiedTileDrawing
 
                 if (wall == 44 || wall == 346)
                 {
-                    color2 = new Color(Main.DiscoR, Main.DiscoG, Main.DiscoB);
+                    color2 = new(Main.DiscoR, Main.DiscoG, Main.DiscoB);
                 }
 
                 if ((uint)(wall - 341) <= 4u)
@@ -1623,7 +1623,7 @@ internal static class ModifiedTileDrawing
                 }
 
                 var tileDrawTexture2 = wd.GetTileDrawTexture(tile, x, y);
-                Main.spriteBatch.Draw(tileDrawTexture2, new Vector2(x * 16 - (int)screenPosition.X - 8, y * 16 - (int)screenPosition.Y - 8), value, color2, 0f, Vector2.Zero, 1f, SpriteEffects.None, 0f);
+                Main.spriteBatch.Draw(tileDrawTexture2, new(x * 16 - (int)screenPosition.X - 8, y * 16 - (int)screenPosition.Y - 8), value, color2, 0f, FnaVector2.Zero, 1f, SpriteEffects.None, 0f);
             }
 
             var gfxQuality = Main.gfxQuality;
@@ -1646,22 +1646,22 @@ internal static class ModifiedTileDrawing
 
                 if (num13)
                 {
-                    Main.spriteBatch.Draw(TextureAssets.WallOutline.Value, new Vector2(x * 16 - (int)screenPosition.X, y * 16 - (int)screenPosition.Y), new Rectangle(0, 0, 2, 16), color, 0f, Vector2.Zero, 1f, SpriteEffects.None, 0f);
+                    Main.spriteBatch.Draw(TextureAssets.WallOutline.Value, new(x * 16 - (int)screenPosition.X, y * 16 - (int)screenPosition.Y), new Rectangle(0, 0, 2, 16), color, 0f, FnaVector2.Zero, 1f, SpriteEffects.None, 0f);
                 }
 
                 if (flag)
                 {
-                    Main.spriteBatch.Draw(TextureAssets.WallOutline.Value, new Vector2(x * 16 - (int)screenPosition.X + 14, y * 16 - (int)screenPosition.Y), new Rectangle(14, 0, 2, 16), color, 0f, Vector2.Zero, 1f, SpriteEffects.None, 0f);
+                    Main.spriteBatch.Draw(TextureAssets.WallOutline.Value, new(x * 16 - (int)screenPosition.X + 14, y * 16 - (int)screenPosition.Y), new Rectangle(14, 0, 2, 16), color, 0f, FnaVector2.Zero, 1f, SpriteEffects.None, 0f);
                 }
 
                 if (flag2)
                 {
-                    Main.spriteBatch.Draw(TextureAssets.WallOutline.Value, new Vector2(x * 16 - (int)screenPosition.X, y * 16 - (int)screenPosition.Y), new Rectangle(0, 0, 16, 2), color, 0f, Vector2.Zero, 1f, SpriteEffects.None, 0f);
+                    Main.spriteBatch.Draw(TextureAssets.WallOutline.Value, new(x * 16 - (int)screenPosition.X, y * 16 - (int)screenPosition.Y), new Rectangle(0, 0, 16, 2), color, 0f, FnaVector2.Zero, 1f, SpriteEffects.None, 0f);
                 }
 
                 if (flag3)
                 {
-                    Main.spriteBatch.Draw(TextureAssets.WallOutline.Value, new Vector2(x * 16 - (int)screenPosition.X, y * 16 - (int)screenPosition.Y + 14), new Rectangle(0, 14, 16, 2), color, 0f, Vector2.Zero, 1f, SpriteEffects.None, 0f);
+                    Main.spriteBatch.Draw(TextureAssets.WallOutline.Value, new(x * 16 - (int)screenPosition.X, y * 16 - (int)screenPosition.Y + 14), new Rectangle(0, 14, 16, 2), color, 0f, FnaVector2.Zero, 1f, SpriteEffects.None, 0f);
                 }
             }
         }
@@ -1675,7 +1675,7 @@ internal static class ModifiedTileDrawing
     public static void DrawLiquidBehindTiles()
     {
         var unscaledPosition = Main.Camera.UnscaledPosition;
-        var vector = Vector2.Zero;
+        var vector = FnaVector2.Zero;
         Main.instance.TilesRenderer.GetScreenDrawArea(unscaledPosition, vector + (Main.Camera.UnscaledPosition - Main.Camera.ScaledPosition), out var firstTileX, out var lastTileX, out var firstTileY, out var lastTileY);
 
         for (var i = firstTileY; i < lastTileY + 4; i++)

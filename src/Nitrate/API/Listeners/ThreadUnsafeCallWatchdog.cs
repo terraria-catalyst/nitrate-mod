@@ -34,7 +34,7 @@ public static class ThreadUnsafeCallWatchdog
         {
             if (Enabled)
             {
-                deferred_lights.Enqueue(new DeferredLight(i, j, torchId, lightAmount, 0, Torch: true));
+                deferred_lights.Enqueue(new(i, j, torchId, lightAmount, 0, Torch: true));
 
                 return;
             }
@@ -46,7 +46,7 @@ public static class ThreadUnsafeCallWatchdog
         {
             if (Enabled)
             {
-                deferred_lights.Enqueue(new DeferredLight(i, j, r, g, b, Torch: false));
+                deferred_lights.Enqueue(new(i, j, r, g, b, Torch: false));
 
                 return;
             }

@@ -65,7 +65,7 @@ public static class FasterParallel
                 // wait completes.
                 lock (state)
                 {
-                    (state.Exceptions ??= new List<Exception>()).Add(e);
+                    (state.Exceptions ??= new()).Add(e);
                 }
             }
             finally
@@ -104,7 +104,7 @@ public static class FasterParallel
 
         if (!state_pool.TryTake(out var state))
         {
-            state = new ForState();
+            state = new();
         }
 
         state.Reset(initialCount);
@@ -125,7 +125,7 @@ public static class FasterParallel
 
             if (!task_pool.TryTake(out var rangeTask))
             {
-                rangeTask = new RangeTask();
+                rangeTask = new();
             }
 
             rangeTask.Update(callback, rangeStart, rangeEnd, context, state);

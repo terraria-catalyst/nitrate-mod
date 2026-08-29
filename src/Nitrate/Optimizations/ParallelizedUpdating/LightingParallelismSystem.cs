@@ -98,19 +98,29 @@ internal sealed class LightingParallelismSystem : ModSystem
                     {
                         for (var i = start; i < end; i++)
                         {
-                            for (var j = area.Top; j <= area.Bottom; j++)
+                            var outX = i - area.X;
+                            var outY = area.Top - area.Y;
+
+                            // Vanilla's IsTileNullOrTouchingNull can only return
+                            // true for tiles within the 1-tile world border ring;
+                            // interior tiles always have in-world neighbours, so
+                            // the check is only needed there. Out-of-world tiles
+                            // fall under the same guard (InWorld fails there).
+                            var columnTouchesWorldEdge = i <= 0 || i >= Main.maxTilesX - 1;
+
+                            for (var j = area.Top; j <= area.Bottom; j++, outY++)
                             {
-                                if (self.IsTileNullOrTouchingNull(i, j))
+                                if ((columnTouchesWorldEdge || j <= 0 || j >= Main.maxTilesY - 1) && self.IsTileNullOrTouchingNull(i, j))
                                 {
-                                    outputMap.SetMaskAt(i - area.X, j - area.Y, LightMaskMode.None);
-                                    outputMap[i - area.X, j - area.Y] = Vector3.Zero;
+                                    outputMap.SetMaskAt(outX, outY, LightMaskMode.None);
+                                    outputMap[outX, outY] = Vector3.Zero;
                                 }
                                 else
                                 {
                                     var tileMask = self.GetTileMask(Main.tile[i, j]);
-                                    outputMap.SetMaskAt(i - area.X, j - area.Y, tileMask);
+                                    outputMap.SetMaskAt(outX, outY, tileMask);
                                     self.GetTileLight(i, j, out var outputColor);
-                                    outputMap[i - area.X, j - area.Y] = outputColor;
+                                    outputMap[outX, outY] = outputColor;
                                 }
                             }
                         }

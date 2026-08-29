@@ -41,7 +41,7 @@ internal abstract class ChunkCollection
             RenderTargetUsage.PreserveContents
         );
 
-        Loaded[key] = new Chunk(target);
+        Loaded[key] = new(target);
         NeedsPopulating.Add(key);
     }
 
@@ -55,7 +55,7 @@ internal abstract class ChunkCollection
 
     public abstract void DrawChunksToChunkTarget(GraphicsDevice device);
 
-    public virtual void RenderChunksWithLighting(RenderTarget2D? screenSizeLightingBuffer, RenderTarget2D? screenSizeOverrideBuffer, WrapperShaderData<Assets.Effects.LightMapRenderer.Parameters> lightMapShader, Vector2 offscreenRange)
+    public virtual void RenderChunksWithLighting(RenderTarget2D? screenSizeLightingBuffer, RenderTarget2D? screenSizeOverrideBuffer, WrapperShaderData<Assets.Effects.LightMapRenderer.Parameters> lightMapShader, FnaVector2 offscreenRange)
     {
         if (ScreenTarget is null || screenSizeLightingBuffer is null)
         {
@@ -71,8 +71,8 @@ internal abstract class ChunkCollection
             lightMapShader.Parameters.overrideMap = screenSizeOverrideBuffer;
         }
 
-        lightMapShader.Parameters.size = new Vector2(screenSizeLightingBuffer.Width, screenSizeLightingBuffer.Height);
-        lightMapShader.Parameters.tileTargetSize = new Vector2(Main.instance.tileTarget.Width, Main.instance.tileTarget.Height);
+        lightMapShader.Parameters.size = new(screenSizeLightingBuffer.Width, screenSizeLightingBuffer.Height);
+        lightMapShader.Parameters.tileTargetSize = new(Main.instance.tileTarget.Width, Main.instance.tileTarget.Height);
 
         var targetSizeDiff = ScreenTarget.Size() - screenSizeLightingBuffer.Size() * 16;
 
@@ -92,7 +92,7 @@ internal abstract class ChunkCollection
             lightMapShader.Shader
         );
 
-        Main.spriteBatch.Draw(ScreenTarget, Vector2.Zero, Color.White);
+        Main.spriteBatch.Draw(ScreenTarget, FnaVector2.Zero, Color.White);
         Main.spriteBatch.End();
     }
 

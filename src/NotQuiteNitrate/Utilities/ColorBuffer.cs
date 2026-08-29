@@ -107,7 +107,7 @@ public static class ColorBuffer
                         var localY = realY + offset.y;
 
                         var state = legacy._states[localX][localY];
-                        colors[i] = new Vector3(state.R, state.G, state.B);
+                        colors[i] = new(state.R, state.G, state.B);
                     }
                 }
                 else
@@ -125,7 +125,7 @@ public static class ColorBuffer
                         else
                         {
                             var state = legacy._states[localX][localY];
-                            colors[i] = new Vector3(state.R, state.G, state.B);
+                            colors[i] = new(state.R, state.G, state.B);
                         }
                     }
                 }

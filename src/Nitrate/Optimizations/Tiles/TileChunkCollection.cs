@@ -42,7 +42,7 @@ internal sealed class TileChunkCollection : ChunkCollection
 
         var target = chunk.RenderTarget;
 
-        Vector2 chunkPositionWorld = new(key.X * ChunkSystem.ChunkSize, key.Y * ChunkSystem.ChunkSize);
+        FnaVector2 chunkPositionWorld = new(key.X * ChunkSystem.ChunkSize, key.Y * ChunkSystem.ChunkSize);
 
         var sizeTiles = ChunkSystem.ChunkSize / 16;
 
@@ -137,7 +137,7 @@ internal sealed class TileChunkCollection : ChunkCollection
 
                     if (AnimatedTileRegistry.IsTilePossiblyAnimated(tile.TileType))
                     {
-                        chunk.AnimatedPoints.Add(new AnimatedPoint(tileX, tileY, AnimatedPointType.AnimatedTile));
+                        chunk.AnimatedPoints.Add(new(tileX, tileY, AnimatedPointType.AnimatedTile));
                     }
                     /*else if (IsTileDynamic(tile, tileX, tileY))
                     {
@@ -197,10 +197,10 @@ internal sealed class TileChunkCollection : ChunkCollection
                 // Therefore this check needs to be made as it's more robust.
                 if (target.IsDisposed)
                 {
-                    throw new Exception("Attempted to render a disposed chunk.");
+                    throw new("Attempted to render a disposed chunk.");
                 }
 
-                Main.spriteBatch.Draw(target, new Vector2(chunkArea.X, chunkArea.Y) - screenPosition + new Vector2(Main.offScreenRange), Color.White);
+                Main.spriteBatch.Draw(target, new FnaVector2(chunkArea.X, chunkArea.Y) - screenPosition + new FnaVector2(Main.offScreenRange), Color.White);
             }
 
             Main.spriteBatch.End();
@@ -214,7 +214,7 @@ internal sealed class TileChunkCollection : ChunkCollection
         // Main.NewText(totalPoints);
         ContainsTooManyAnimatedPoints = totalPoints > ArbitraryAnimatedTileThreshold;
         */
-        Main.instance.TilesRenderer.GetScreenDrawArea(Main.screenPosition, new Vector2(Main.offScreenRange) + (Main.Camera.UnscaledPosition - Main.Camera.ScaledPosition), out var firstTileX, out var lastTileX, out var firstTileY, out var lastTileY);
+        Main.instance.TilesRenderer.GetScreenDrawArea(Main.screenPosition, new FnaVector2(Main.offScreenRange) + (Main.Camera.UnscaledPosition - Main.Camera.ScaledPosition), out var firstTileX, out var lastTileX, out var firstTileY, out var lastTileY);
 
         var animatedCount = 0;
         for (var x = firstTileX - 2; x <= lastTileX + 2; x++)
@@ -266,7 +266,7 @@ internal sealed class TileChunkCollection : ChunkCollection
         else
         {
             var unscaledPosition = Main.Camera.UnscaledPosition;
-            var offscreenRange = new Vector2(Main.drawToScreen ? 0 : Main.offScreenRange);
+            var offscreenRange = new FnaVector2(Main.drawToScreen ? 0 : Main.offScreenRange);
 
             if (!SolidLayer)
             {
@@ -281,7 +281,7 @@ internal sealed class TileChunkCollection : ChunkCollection
             Main.instance.TilesRenderer.ClearCachedTileDraws(SolidLayer);
 
             var martianWhite = (byte)(100f + 150f * Main.martianLight);
-            Main.instance.TilesRenderer._martianGlow = new Color(martianWhite, martianWhite, martianWhite, 0);
+            Main.instance.TilesRenderer._martianGlow = new(martianWhite, martianWhite, martianWhite, 0);
 
             if (SolidLayer && !LiquidEdgeRenderer.Active)
             {
@@ -363,7 +363,7 @@ internal sealed class TileChunkCollection : ChunkCollection
         {
             if (Main.LocalPlayer.dangerSense && TileDrawing.IsTileDangerous(x, y, Main.LocalPlayer, tile, tile.TileType))
             {
-                color = new Color(255, Math.Max(lightColor.G, (byte)50), Math.Max(lightColor.B, (byte)50));
+                color = new(255, Math.Max(lightColor.G, (byte)50), Math.Max(lightColor.B, (byte)50));
 
                 return true;
             }
@@ -373,7 +373,7 @@ internal sealed class TileChunkCollection : ChunkCollection
         {
             if (Main.LocalPlayer.findTreasure && Main.IsTileSpelunkable(x, y, tile.TileType, tile.TileFrameX, tile.TileFrameY))
             {
-                color = new Color(Math.Max(lightColor.R, (byte)200), Math.Max(lightColor.G, (byte)170), lightColor.B);
+                color = new(Math.Max(lightColor.R, (byte)200), Math.Max(lightColor.G, (byte)170), lightColor.B);
 
                 return true;
             }
@@ -385,7 +385,7 @@ internal sealed class TileChunkCollection : ChunkCollection
 
             if (Main.IsTileBiomeSightable(x, y, tile.TileType, tile.TileFrameX, tile.TileFrameY, ref sightColor))
             {
-                color = new Color(Math.Max(lightColor.R, sightColor.R), Math.Max(lightColor.G, sightColor.G), Math.Max(lightColor.B, sightColor.B));
+                color = new(Math.Max(lightColor.R, sightColor.R), Math.Max(lightColor.G, sightColor.G), Math.Max(lightColor.B, sightColor.B));
 
                 return true;
             }
