@@ -48,6 +48,7 @@ internal sealed class InstancedGoreRenderer : ModSystem
     private int normalCount;
     private int filledFrame = -1;
     private bool hasBehind;
+    private readonly HashSet<int> warnedGoreTypes = [];
 
     private static bool Enabled => Configuration.ExperimentalGoreRenderer && !Main.dedServ;
 
@@ -192,12 +193,28 @@ internal sealed class InstancedGoreRenderer : ModSystem
 
             if (gore.active && gore.type > 0)
             {
-                Main.instance.LoadGore(gore.type);
-                atlas!.EnsureQueued(gore.type);
+                try
+                {
+                    Main.instance.LoadGore(gore.type);
+                    atlas!.EnsureQueued(gore.type);
+                }
+                catch (Exception e)
+                {
+                    WarnGoreType(gore.type, e);
+                }
             }
         }
 
-        atlas!.PackPending(8);
+        try
+        {
+            atlas!.PackPending(8);
+        }
+        catch (Exception e)
+        {
+            // Failed packs simply leave their gore types on the vanilla
+            // fallback path for this frame.
+            Mod.Logger.Warn($"[Nitrate] Gore atlas packing failed, affected gore draws vanilla-style this frame: {e.Message}");
+        }
 
         FasterParallel.For(0, Main.maxGore, FillRange);
 
@@ -272,68 +289,83 @@ internal sealed class InstancedGoreRenderer : ModSystem
                 continue;
             }
 
-            var behind = GoreID.Sets.DrawBehind[gore.type]
-                || (GoreID.Sets.LiquidDroplet[gore.type] && (gore.frame < 7 || gore.frame > 9));
+            // Per-gore isolation: a single failing gore (mod hooks are invoked
+            // from these worker threads) must only remove itself from the
+            // instanced path, never the whole pass.
+            var behind = false;
 
-            if (!atlas!.TryGetEntry(gore.type, out var pageIndex, out var region))
+            try
             {
+                behind = GoreID.Sets.DrawBehind[gore.type]
+                    || (GoreID.Sets.LiquidDroplet[gore.type] && (gore.frame < 7 || gore.frame > 9));
+
+                if (!atlas!.TryGetEntry(gore.type, out var pageIndex, out var region))
+                {
+                    (behind ? fallbackBackQueue : fallbackNormalQueue).Enqueue(i);
+
+                    continue;
+                }
+
+                var texture = TextureAssets.Gore[gore.type].Value;
+
+                if (texture is null)
+                {
+                    (behind ? fallbackBackQueue : fallbackNormalQueue).Enqueue(i);
+
+                    continue;
+                }
+
+                var framed = gore.Frame.ColumnCount > 1 || gore.Frame.RowCount > 1;
+                var sourceRect = framed
+                    ? gore.Frame.GetSourceRectangle(texture)
+                    : new(0, 0, texture.Width, texture.Height);
+
+                // The type-1217 offset applies only to the normal (framed) pass in
+                // vanilla Main.DrawGore.
+                var vector = framed && !behind && gore.type == 1217
+                    ? new(0f, 4f)
+                    : FnaVector2.Zero;
+
+                vector += gore.drawOffset;
+
+                var halfWidth = sourceRect.Width / 2f;
+                var halfHeight = sourceRect.Height / 2f;
+
+                var drawPosition = framed
+                    ? new FnaVector2(
+                        gore.position.X - Main.screenPosition.X + halfWidth,
+                        gore.position.Y - Main.screenPosition.Y + halfHeight - 2f
+                    ) + vector
+                    : new FnaVector2(
+                        gore.position.X - Main.screenPosition.X + texture.Width / 2f,
+                        gore.position.Y - Main.screenPosition.Y + texture.Height / 2f
+                    ) + vector;
+
+                var lightX = (int)(gore.position.X + halfWidth) / 16;
+                var lightY = (int)(gore.position.Y + halfHeight) / 16;
+
+                var color = gore.GetAlpha(Lighting.GetColor(lightX, lightY));
+                var world = BuildMatrix(gore, sourceRect.Width, sourceRect.Height, drawPosition);
+                var uv = GetUv(region, sourceRect);
+                var instance = new ParticleInstance(world, uv, color.ToVector4());
+
+                if (behind)
+                {
+                    backInstances[i] = instance;
+                    backPageOf[i] = pageIndex;
+                }
+                else
+                {
+                    normalInstances[i] = instance;
+                    normalPageOf[i] = pageIndex;
+                }
+            }
+            catch (Exception e)
+            {
+                // This gore draws vanilla-style (main thread) instead; the
+                // rest of the pass continues instanced.
                 (behind ? fallbackBackQueue : fallbackNormalQueue).Enqueue(i);
-
-                continue;
-            }
-
-            var texture = TextureAssets.Gore[gore.type].Value;
-
-            if (texture is null)
-            {
-                (behind ? fallbackBackQueue : fallbackNormalQueue).Enqueue(i);
-
-                continue;
-            }
-
-            var framed = gore.Frame.ColumnCount > 1 || gore.Frame.RowCount > 1;
-            var sourceRect = framed
-                ? gore.Frame.GetSourceRectangle(texture)
-                : new(0, 0, texture.Width, texture.Height);
-
-            // The type-1217 offset applies only to the normal (framed) pass in
-            // vanilla Main.DrawGore.
-            var vector = framed && !behind && gore.type == 1217
-                ? new(0f, 4f)
-                : FnaVector2.Zero;
-
-            vector += gore.drawOffset;
-
-            var halfWidth = sourceRect.Width / 2f;
-            var halfHeight = sourceRect.Height / 2f;
-
-            var drawPosition = framed
-                ? new FnaVector2(
-                    gore.position.X - Main.screenPosition.X + halfWidth,
-                    gore.position.Y - Main.screenPosition.Y + halfHeight - 2f
-                ) + vector
-                : new FnaVector2(
-                    gore.position.X - Main.screenPosition.X + texture.Width / 2f,
-                    gore.position.Y - Main.screenPosition.Y + texture.Height / 2f
-                ) + vector;
-
-            var lightX = (int)(gore.position.X + halfWidth) / 16;
-            var lightY = (int)(gore.position.Y + halfHeight) / 16;
-
-            var color = gore.GetAlpha(Lighting.GetColor(lightX, lightY));
-            var world = BuildMatrix(gore, sourceRect.Width, sourceRect.Height, drawPosition);
-            var uv = GetUv(region, sourceRect);
-            var instance = new ParticleInstance(world, uv, color.ToVector4());
-
-            if (behind)
-            {
-                backInstances[i] = instance;
-                backPageOf[i] = pageIndex;
-            }
-            else
-            {
-                normalInstances[i] = instance;
-                normalPageOf[i] = pageIndex;
+                WarnGoreType(gore.type, e);
             }
         }
     }
@@ -419,53 +451,75 @@ internal sealed class InstancedGoreRenderer : ModSystem
                 continue;
             }
 
-            var texture = TextureAssets.Gore[gore.type].Value;
-
-            if (texture is null)
+            try
             {
-                continue;
+                var texture = TextureAssets.Gore[gore.type].Value;
+
+                if (texture is null)
+                {
+                    continue;
+                }
+
+                var framed = gore.Frame.ColumnCount > 1 || gore.Frame.RowCount > 1;
+                var sourceRect = framed
+                    ? gore.Frame.GetSourceRectangle(texture)
+                    : new(0, 0, texture.Width, texture.Height);
+
+                var halfWidth = sourceRect.Width / 2f;
+                var halfHeight = sourceRect.Height / 2f;
+
+                var vector = framed && !behind && gore.type == 1217
+                    ? new(0f, 4f)
+                    : FnaVector2.Zero;
+
+                vector += gore.drawOffset;
+
+                var drawPosition = framed
+                    ? new FnaVector2(
+                        gore.position.X - Main.screenPosition.X + halfWidth,
+                        gore.position.Y - Main.screenPosition.Y + halfHeight - 2f
+                    ) + vector
+                    : new FnaVector2(
+                        gore.position.X - Main.screenPosition.X + texture.Width / 2f,
+                        gore.position.Y - Main.screenPosition.Y + texture.Height / 2f
+                    ) + vector;
+
+                var lightX = (int)(gore.position.X + halfWidth) / 16;
+                var lightY = (int)(gore.position.Y + halfHeight) / 16;
+
+                var color = gore.GetAlpha(Lighting.GetColor(lightX, lightY));
+
+                Main.spriteBatch.Draw(
+                    texture,
+                    drawPosition,
+                    sourceRect,
+                    color,
+                    gore.rotation,
+                    new(halfWidth, halfHeight),
+                    gore.scale,
+                    SpriteEffects.None,
+                    0f
+                );
             }
-
-            var framed = gore.Frame.ColumnCount > 1 || gore.Frame.RowCount > 1;
-            var sourceRect = framed
-                ? gore.Frame.GetSourceRectangle(texture)
-                : new(0, 0, texture.Width, texture.Height);
-
-            var halfWidth = sourceRect.Width / 2f;
-            var halfHeight = sourceRect.Height / 2f;
-
-            var vector = framed && !behind && gore.type == 1217
-                ? new(0f, 4f)
-                : FnaVector2.Zero;
-
-            vector += gore.drawOffset;
-
-            var drawPosition = framed
-                ? new FnaVector2(
-                    gore.position.X - Main.screenPosition.X + halfWidth,
-                    gore.position.Y - Main.screenPosition.Y + halfHeight - 2f
-                ) + vector
-                : new FnaVector2(
-                    gore.position.X - Main.screenPosition.X + texture.Width / 2f,
-                    gore.position.Y - Main.screenPosition.Y + texture.Height / 2f
-                ) + vector;
-
-            var lightX = (int)(gore.position.X + halfWidth) / 16;
-            var lightY = (int)(gore.position.Y + halfHeight) / 16;
-
-            var color = gore.GetAlpha(Lighting.GetColor(lightX, lightY));
-
-            Main.spriteBatch.Draw(
-                texture,
-                drawPosition,
-                sourceRect,
-                color,
-                gore.rotation,
-                new(halfWidth, halfHeight),
-                gore.scale,
-                SpriteEffects.None,
-                0f
-            );
+            catch (Exception e)
+            {
+                // A deterministically failing gore (bad data, throwing mod
+                // hook) must not take the whole batch down with it.
+                WarnGoreType(gore.type, e);
+            }
         }
+    }
+
+    private void WarnGoreType(int type, Exception e)
+    {
+        lock (warnedGoreTypes)
+        {
+            if (!warnedGoreTypes.Add(type))
+            {
+                return;
+            }
+        }
+
+        Mod.Logger.Warn($"[Nitrate] Gore type {type} fell back to vanilla drawing (instanced path failed): {e.Message}");
     }
 }
