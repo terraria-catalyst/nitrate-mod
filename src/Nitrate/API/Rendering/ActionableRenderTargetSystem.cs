@@ -25,6 +25,8 @@ public static class ActionableRenderTargetSystem
     {
         public List<Action> Actions { get; } = new();
 
+        public bool HasContent { get; set; }
+
         public RenderTarget2D RenderTarget { get; } = new(
             Main.graphics.GraphicsDevice,
             Main.screenWidth,
@@ -59,10 +61,7 @@ public static class ActionableRenderTargetSystem
         {
             base.Load();
 
-            // Vanilla draw order: items < rain < gore < dust < liquids. Blit
-            // targets registered as "before gore" right before Main.DrawGore
-            // and the rest right after it, matching the vanilla layers.
-            On_Main.DrawGore += DrawRenderTargets;
+            On_Main.DrawProjectiles += DrawRenderTargets;
             Main.OnResolutionChanged += TargetsNeedResizing;
         }
 
@@ -70,7 +69,7 @@ public static class ActionableRenderTargetSystem
         {
             base.Unload();
 
-            On_Main.DrawGore -= DrawRenderTargets;
+            On_Main.DrawProjectiles -= DrawRenderTargets;
             Main.OnResolutionChanged -= TargetsNeedResizing;
 
             Main.RunOnMainThread(
@@ -94,10 +93,16 @@ public static class ActionableRenderTargetSystem
             }
 
             var device = Main.graphics.GraphicsDevice;
-            var bindings = device.GetRenderTargets();
 
             foreach (var target in targets.Values)
             {
+                target.HasContent = target.Actions.Count > 0;
+
+                if (!target.HasContent)
+                {
+                    continue;
+                }
+
                 device.SetRenderTarget(target.RenderTarget);
                 device.Clear(Color.Transparent);
 
@@ -108,26 +113,29 @@ public static class ActionableRenderTargetSystem
 
                 target.Finish();
             }
-
-            device.SetRenderTargets(bindings);
         }
 
-        private static void DrawRenderTargets(On_Main.orig_DrawGore orig, Main self)
+        private static void DrawRenderTargets(On_Main.orig_DrawProjectiles orig, Main self)
         {
-            BlitTargets(beforeGoreTargets);
             orig(self);
-            BlitTargets(afterGoreTargets);
-        }
+            
+            var drewAny = false;
 
-        private static void BlitTargets(List<string> ids)
-        {
-            if (ids.Count == 0)
+            foreach (var target in targets.Values)
+            {
+                if (target.HasContent)
+                {
+                    drewAny = true;
+
+                    break;
+                }
+            }
+
+            if (!drewAny)
             {
                 return;
             }
 
-            // Target contents are already in final screen space (each render
-            // action applies its own vanilla transform), so blit 1:1.
             Main.spriteBatch.Begin(
                 SpriteSortMode.Immediate,
                 BlendState.AlphaBlend,
@@ -135,12 +143,15 @@ public static class ActionableRenderTargetSystem
                 DepthStencilState.None,
                 RasterizerState.CullNone,
                 null,
-                Matrix.Identity
+                FnaMatrix.Identity
             );
 
-            foreach (var id in ids)
+            foreach (var target in targets.Values)
             {
-                Main.spriteBatch.Draw(targets[id].RenderTarget, Vector2.Zero, Color.White);
+                if (target.HasContent)
+                {
+                    Main.spriteBatch.Draw(target.RenderTarget, Vector2.Zero, Color.White);
+                }
             }
 
             Main.spriteBatch.End();
@@ -167,21 +178,15 @@ public static class ActionableRenderTargetSystem
     ///     data.
     /// </summary>
     private static readonly Dictionary<string, IActionableRenderTarget> targets = new();
-    private static readonly List<string> beforeGoreTargets = [];
-    private static readonly List<string> afterGoreTargets = [];
 
     /// <summary>
     ///     Registers a default render target for use with a drawing action or
     ///     list of drawing actions.
     /// </summary>
     /// <param name="id">The ID of the render target and its layer.</param>
-    /// <param name="beforeGore">
-    ///     Whether the target should be drawn right before <see cref="Main.DrawGore" />
-    ///     (vanilla rain layer) instead of right after it (vanilla dust layer).
-    /// </param>
-    public static void RegisterRenderTarget(string id, bool beforeGore = false)
+    public static void RegisterRenderTarget(string id)
     {
-        RegisterRenderTarget(id, static () => new DefaultActionableRenderTarget(), beforeGore);
+        RegisterRenderTarget(id, static () => new DefaultActionableRenderTarget());
     }
 
     /// <summary>
@@ -193,26 +198,17 @@ public static class ActionableRenderTargetSystem
     ///     A function returning the target to render (to be executed on the
     ///     main thread).
     /// </param>
-    /// <param name="beforeGore">
-    ///     Whether the target should be drawn right before <see cref="Main.DrawGore" />
-    ///     (vanilla rain layer) instead of right after it (vanilla dust layer).
-    /// </param>
-    public static void RegisterRenderTarget(string id, Func<IActionableRenderTarget> target, bool beforeGore = false)
+    public static void RegisterRenderTarget(string id, Func<IActionableRenderTarget> target)
     {
         Main.RunOnMainThread(
             () =>
             {
-                // Avoid leaking the previous target when an id is registered twice.
                 if (targets.TryGetValue(id, out var existing))
                 {
                     existing.Dispose();
-                    beforeGoreTargets.Remove(id);
-                    afterGoreTargets.Remove(id);
                 }
 
                 targets[id] = target();
-
-                (beforeGore ? beforeGoreTargets : afterGoreTargets).Add(id);
             }
         );
     }

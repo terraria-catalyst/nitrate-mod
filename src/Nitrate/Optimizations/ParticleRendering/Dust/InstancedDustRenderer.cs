@@ -46,9 +46,34 @@ internal sealed class InstancedDustRenderer : AbstractInstancedParticleRenderer<
         return TextureAssets.Dust.Value;
     }
 
-    public override void PreUpdateDusts()
+    public override void PostUpdateDusts()
     {
-        base.PreUpdateDusts();
+        base.PostUpdateDusts();
+
+        // Queued here (after the rain renderer's PreUpdateDusts action) so
+        // within the shared render target rain draws first and dust over it,
+        // matching vanilla layering.
+        // With no active dust there is nothing to fill or draw: skip the
+        // parallel fill and the drawing entirely. All dust spawning for the
+        // frame already happened earlier in the update, so the scan misses
+        // nothing but dust spawned by dust AI itself, which renders one
+        // frame later.
+        var anyActiveDust = false;
+
+        for (var i = 0; i < Main.maxDust; i++)
+        {
+            if (Main.dust[i].active)
+            {
+                anyActiveDust = true;
+
+                break;
+            }
+        }
+
+        if (!anyActiveDust)
+        {
+            return;
+        }
 
         ActionableRenderTargetSystem.QueueRenderAction(
             dust_target,

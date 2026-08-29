@@ -62,6 +62,25 @@ internal sealed class GoreUpdateParallelismSystem : ModSystem
 
     private static void ParallelUpdateGores()
     {
+        // Skip the parallel dispatch entirely when no gore is active: an
+        // empty For pass costs more than the vanilla inline scan it replaces.
+        var anyActiveGore = false;
+
+        for (var i = 0; i < Main.maxGore; i++)
+        {
+            if (Main.gore[i].active)
+            {
+                anyActiveGore = true;
+
+                break;
+            }
+        }
+
+        if (!anyActiveGore)
+        {
+            return;
+        }
+
         ThreadUnsafeCallWatchdog.Enable();
 
         try

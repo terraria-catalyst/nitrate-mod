@@ -21,12 +21,14 @@ public static class FasterParallel
     {
         public int Remaining;
         public List<Exception>? Exceptions;
+        public readonly ManualResetEventSlim Done = new(initialState: false, spinCount: 200);
 
         public void Reset(int initialCount)
         {
             Remaining = initialCount;
             Exceptions?.Clear();
             Exceptions = null;
+            Done.Reset();
         }
     }
 
@@ -68,11 +70,15 @@ public static class FasterParallel
             }
             finally
             {
-                // Return to the pool BEFORE decrementing: once Remaining hits
-                // zero every task is guaranteed to be pooled, so the waiting
-                // caller can safely rent them again.
+                // Return to the pool BEFORE signaling: once Done is set every
+                // task is guaranteed to be pooled, so the woken caller can
+                // safely rent them again.
                 task_pool.Add(this);
-                Interlocked.Decrement(ref state.Remaining);
+
+                if (Interlocked.Decrement(ref state.Remaining) == 0)
+                {
+                    state.Done.Set();
+                }
             }
         }
     }
@@ -135,14 +141,14 @@ public static class FasterParallel
         }
 
         // The inline task (i == 0) was counted in initialCount, so wait until
-        // every worker decremented the counter. SpinWait escalates to yields
-        // automatically.
-        var spinner = new SpinWait();
-
-        while (Volatile.Read(ref state.Remaining) != 0)
-        {
-            spinner.SpinOnce();
-        }
+        // the last worker signals Done. Blocking (rather than yield-spinning)
+        // frees the core for workers and matches vanilla FastParallel's
+        // CountdownEvent.Wait() behavior; the event itself is pooled, so
+        // steady-state calls still allocate nothing. Do NOT use a SpinWait
+        // loop here: its escalation reaches Thread.Sleep(1), whose real
+        // duration is bounded by the OS timer granularity (up to 15.6ms),
+        // stalling every For call and tanking the frame rate.
+        state.Done.Wait();
 
         if (state.Exceptions is { Count: > 0 })
         {

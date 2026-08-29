@@ -25,11 +25,11 @@ internal abstract class AbstractInstancedParticleRenderer<TParticle> : ModSystem
     protected abstract Lazy<Effect> InstanceParticleRenderer { get; }
 
     /// <summary>
-    ///     Whether the render target should be composited right before
-    ///     <see cref="Main.DrawGore" /> (vanilla rain layer) instead of right
-    ///     after it (vanilla dust layer).
+    ///     Whether this renderer registers its own render target. Renderers
+    ///     sharing another target (e.g. rain compositing into the dust target)
+    ///     return false and just queue actions into it.
     /// </summary>
-    protected virtual bool RenderBeforeGore => false;
+    protected virtual bool RegistersRenderTarget => true;
 
     public override void Load()
     {
@@ -59,7 +59,10 @@ internal abstract class AbstractInstancedParticleRenderer<TParticle> : ModSystem
     {
         base.PostSetupContent();
 
-        ActionableRenderTargetSystem.RegisterRenderTarget(targetName, RenderBeforeGore);
+        if (RegistersRenderTarget)
+        {
+            ActionableRenderTargetSystem.RegisterRenderTarget(targetName);
+        }
     }
 
     public override void Unload()

@@ -42,16 +42,63 @@ internal sealed class TileChunkCollection : ChunkCollection
 
         var target = chunk.RenderTarget;
 
+        Vector2 chunkPositionWorld = new(key.X * ChunkSystem.ChunkSize, key.Y * ChunkSystem.ChunkSize);
+
+        var sizeTiles = ChunkSystem.ChunkSize / 16;
+
+        Point chunkPositionTile = new((int)chunkPositionWorld.X / 16, (int)chunkPositionWorld.Y / 16);
+
+        // Tiles with frameX == -1 are not framed yet and would bake as
+        // garbage (holes). Pre-scan BEFORE clearing the target: retry a
+        // bounded number of times while keeping the previous content visible,
+        // since WorldGen frames pending tiles within a few ticks and every
+        // TileFrame re-invalidates the chunk for a fresh bake. The budget
+        // counts bake attempts, not offending tiles (a single sync can leave
+        // dozens of unframed tiles in one chunk).
+        //
+        // Only ACTIVE tiles count: WorldGen.KillTile permanently marks killed
+        // (inactive) tiles with frameX == -1, and those must never trigger a
+        // retry - they would keep chunks in the retry loop forever.
+        //
+        // AnimatedPoints must NOT be cleared during retries either: trees,
+        // vines etc. are drawn every frame from them, and wiping them would
+        // make background objects vanish until the bake succeeds.
+        var hasUnframedTiles = false;
+
+        for (var i = 0; i < sizeTiles && !hasUnframedTiles; i++)
+        {
+            for (var j = 0; j < sizeTiles; j++)
+            {
+                var scanTile = Framing.GetTileSafely(chunkPositionTile.X + i, chunkPositionTile.Y + j);
+
+                if (scanTile.HasTile && scanTile.frameX == -1)
+                {
+                    hasUnframedTiles = true;
+
+                    break;
+                }
+            }
+        }
+
+        if (hasUnframedTiles)
+        {
+            FailedPopulations.TryGetValue(key, out var attempts);
+
+            if (attempts < 30)
+            {
+                FailedPopulations[key] = (byte)(attempts + 1);
+                NeedsRePopulating.Add(key);
+
+                return;
+            }
+        }
+
+        FailedPopulations.Remove(key);
+
         chunk.AnimatedPoints.Clear();
 
         using (target.Scope(clearColor: Color.Transparent))
         {
-            Vector2 chunkPositionWorld = new(key.X * ChunkSystem.ChunkSize, key.Y * ChunkSystem.ChunkSize);
-
-            var sizeTiles = ChunkSystem.ChunkSize / 16;
-
-            Point chunkPositionTile = new((int)chunkPositionWorld.X / 16, (int)chunkPositionWorld.Y / 16);
-
             Main.tileBatch.Begin();
 
             Main.spriteBatch.Begin(
@@ -76,20 +123,11 @@ internal sealed class TileChunkCollection : ChunkCollection
 
                     var tile = Framing.GetTileSafely(tileX, tileY);
 
+                    // Unframed tiles bake as garbage; they are re-baked once
+                    // WorldGen frames them (which raises TileFrame).
                     if (tile.frameX == -1)
                     {
-                        if (!FailedPopulations.TryAdd(key, 0))
-                        {
-                            FailedPopulations[key]++;
-                        }
-                    }
-
-                    if (FailedPopulations.TryGetValue(key, out var value) && value < 6 && tile.frameX == -1)
-                    {
-                        Main.tileBatch.End();
-                        Main.spriteBatch.End();
-                        NeedsRePopulating.Add(key);
-                        return;
+                        continue;
                     }
 
                     if (!tile.HasTile || Main.instance.TilesRenderer.IsTileDrawLayerSolid(tile.type) != SolidLayer)

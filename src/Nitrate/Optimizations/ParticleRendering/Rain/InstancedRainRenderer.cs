@@ -15,7 +15,9 @@ namespace Nitrate.Optimizations.Rain;
 [UsedImplicitly(ImplicitUseKindFlags.InstantiatedWithFixedConstructorSignature)]
 internal class InstancedRainRenderer : AbstractInstancedParticleRenderer<ParticleInstance>
 {
-    private const string rain_target = "RainTarget";
+    // Rain composites into the shared dust target so the whole particle pass
+    // costs a single full-screen render target and a single blit per frame.
+    private const string rain_target = "DustTarget";
 
     public InstancedRainRenderer() : base(Main.maxRain, rain_target)
     {
@@ -24,20 +26,45 @@ internal class InstancedRainRenderer : AbstractInstancedParticleRenderer<Particl
 
     protected override Lazy<Effect> InstanceParticleRenderer { get; }
 
-    // Vanilla draws rain after items and before gore.
-    protected override bool RenderBeforeGore => true;
+    // The dust renderer registers the shared target; this renderer only
+    // queues actions into it (before the dust action, so rain stays behind).
+    protected override bool RegistersRenderTarget => false;
 
     protected override Texture2D MakeAtlas()
     {
         return TextureAssets.Rain.Value;
     }
 
+    /// <summary>
+    ///     Cheap main-thread scan mirroring vanilla's per-frame rain loop cost
+    ///     (a 6000-slot boolean pass); gates the parallel update and render
+    ///     paths so an empty rain set pays nothing beyond the scan itself.
+    /// </summary>
+    internal static bool AnyActiveRain()
+    {
+        for (var i = 0; i < Main.maxRain; i++)
+        {
+            if (Main.rain[i].active)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public override void PreUpdateDusts()
     {
         base.PreUpdateDusts();
 
-        // Vanilla Main.DrawRain runs every frame: leftover drops keep falling
-        // and fading after Main.raining turns off, so don't gate on it.
+        // Vanilla keeps drawing leftover drops after Main.raining turns off,
+        // so the gate is on actual drops rather than the flag. With no rain
+        // at all, skip the parallel fill and the drawing entirely.
+        if (!AnyActiveRain())
+        {
+            return;
+        }
+
         ActionableRenderTargetSystem.QueueRenderAction(
             rain_target,
             () =>

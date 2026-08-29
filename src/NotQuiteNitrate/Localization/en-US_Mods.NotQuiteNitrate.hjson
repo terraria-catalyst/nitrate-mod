@@ -1,5 +1,1 @@
-Configs: {
-	Config: {
-		DisplayName: NQN Config
-	}
-}
+Configs.Config.DisplayName: NQN Config
