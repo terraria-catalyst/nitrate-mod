@@ -125,12 +125,28 @@ internal sealed class InstancedGoreRenderer : ModSystem
             return;
         }
 
-        Main.spriteBatch.End();
+        // The fallback draws below need the caller's batch back: restore it
+        // immediately after the instanced pass. A failure mid-pass must still
+        // restore the batch (finally), otherwise every subsequent vanilla draw
+        // throws "Draw without Begin" and entire draw phases silently vanish.
+        var ended = false;
 
-        DrawPass(backInstances, backPageOf, backCount, backRanges);
+        try
+        {
+            Main.spriteBatch.End();
+            ended = true;
+
+            DrawPass(backInstances, backPageOf, backCount, backRanges);
+        }
+        finally
+        {
+            if (ended)
+            {
+                SpriteBatchCapture.Restore(Main.spriteBatch, batchState);
+            }
+        }
+
         DrawFallbacks(fallbackBackList, behind: true);
-
-        SpriteBatchCapture.Restore(Main.spriteBatch, batchState);
 
         // The vanilla loop body has no side effects beyond drawing.
     }
@@ -160,12 +176,24 @@ internal sealed class InstancedGoreRenderer : ModSystem
             return;
         }
 
-        Main.spriteBatch.End();
+        var ended = false;
 
-        DrawPass(normalInstances, normalPageOf, normalCount, normalRanges);
+        try
+        {
+            Main.spriteBatch.End();
+            ended = true;
+
+            DrawPass(normalInstances, normalPageOf, normalCount, normalRanges);
+        }
+        finally
+        {
+            if (ended)
+            {
+                SpriteBatchCapture.Restore(Main.spriteBatch, batchState);
+            }
+        }
+
         DrawFallbacks(fallbackNormalList, behind: false);
-
-        SpriteBatchCapture.Restore(Main.spriteBatch, batchState);
     }
 
     private void EnsureFilled()
