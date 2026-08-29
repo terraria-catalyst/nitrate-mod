@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Threading;
 using JetBrains.Annotations;
 using NotQuiteNitrate.Utilities.Numerics;
@@ -21,8 +20,8 @@ namespace NotQuiteNitrate.Patches;
 [UsedImplicitly(ImplicitUseKindFlags.InstantiatedWithFixedConstructorSignature)]
 internal sealed class FasterBfsPlotTile : ModSystem
 {
-    private static readonly ThreadLocal<Queue<PackedPoint32>> tl_queue = new(() => new Queue<PackedPoint32>(100));
-    private static readonly ThreadLocal<HashSet<PackedPoint32>> tl_visited = new(() => new HashSet<PackedPoint32>(100));
+    private static readonly ThreadLocal<Queue<PackedPoint32>> tl_queue = new(() => new(100));
+    private static readonly ThreadLocal<HashSet<PackedPoint32>> tl_visited = new(() => new(100));
 
     public override void Load()
     {
@@ -38,7 +37,13 @@ internal sealed class FasterBfsPlotTile : ModSystem
         Utils.TileActionAttempt plot
     )
     {
-        Debug.Assert(xInt <= short.MaxValue && yInt <= short.MaxValue);
+        // Coordinates beyond short.MaxValue cannot be packed; fall back to the
+        // vanilla implementation instead of silently truncating (only possible
+        // with mods that enlarge the world past 32767 tiles).
+        if (xInt > short.MaxValue || yInt > short.MaxValue)
+        {
+            return orig(xInt, yInt, plot);
+        }
 
         var x = (short)xInt;
         var y = (short)yInt;
@@ -49,45 +54,50 @@ internal sealed class FasterBfsPlotTile : ModSystem
         }
 
         var queue = tl_queue.Value!;
-        {
-            queue.Enqueue(new PackedPoint32(x, y));
-        }
-
         var visited = tl_visited.Value!;
+
+        try
         {
-            visited.Add(new PackedPoint32(x, y));
-        }
+            queue.Enqueue(new(x, y));
+            visited.Add(new(x, y));
 
-        while (queue.TryDequeue(out var current))
-        {
-            if (!WorldGen.InWorld(current.X, current.Y, 1))
+            while (queue.TryDequeue(out var current))
             {
-                continue;
-            }
-
-            if (!plot(current.X, current.Y))
-            {
-                continue;
-            }
-
-            var neighbors = (Span<PackedPoint32>)
-            [
-                new PackedPoint32((short)(current.X - 1), current.Y),
-                new PackedPoint32((short)(current.X + 1), current.Y),
-                new PackedPoint32(current.X, (short)(current.Y - 1)),
-                new PackedPoint32(current.X, (short)(current.Y + 1)),
-            ];
-
-            foreach (var neighbor in neighbors)
-            {
-                if (WorldGen.InWorld(neighbor.X, neighbor.Y, 1) && visited.Add(neighbor))
+                if (!WorldGen.InWorld(current.X, current.Y, 1))
                 {
-                    queue.Enqueue(neighbor);
+                    continue;
+                }
+
+                if (!plot(current.X, current.Y))
+                {
+                    continue;
+                }
+
+                var neighbors = (Span<PackedPoint32>)
+                [
+                    new((short)(current.X - 1), current.Y),
+                    new((short)(current.X + 1), current.Y),
+                    new(current.X, (short)(current.Y - 1)),
+                    new(current.X, (short)(current.Y + 1)),
+                ];
+
+                foreach (var neighbor in neighbors)
+                {
+                    if (WorldGen.InWorld(neighbor.X, neighbor.Y, 1) && visited.Add(neighbor))
+                    {
+                        queue.Enqueue(neighbor);
+                    }
                 }
             }
-        }
 
-        visited.Clear();
-        return true;
+            return true;
+        }
+        finally
+        {
+            // `plot` may invoke foreign (mod) code that can throw; always reset
+            // the thread-local buffers so the next call starts clean.
+            queue.Clear();
+            visited.Clear();
+        }
     }
 }

@@ -33,7 +33,7 @@ internal sealed class DustUpdateParallelismSystem : ModSystem
         base.OnModLoad();
 
         IL_Dust.UpdateDust += il => updateDustBody = il.Body;
-        updateDustFillerHook = new ILHook(update_dust_filler, UpdateDustFillerEdit);
+        updateDustFillerHook = new(update_dust_filler, UpdateDustFillerEdit);
         IL_Dust.UpdateDust += UpdateDustMakeThreadStaticParallel;
     }
 
@@ -43,6 +43,7 @@ internal sealed class DustUpdateParallelismSystem : ModSystem
 
         updateDustFillerHook?.Dispose();
         updateDustFillerHook = null;
+        updateDustBody = null;
     }
 
     private static void UpdateDustMakeThreadStaticParallel(ILContext il)
@@ -59,7 +60,7 @@ internal sealed class DustUpdateParallelismSystem : ModSystem
 
         if (loopLabel is null)
         {
-            throw new Exception("Could not find loop label");
+            throw new("Could not find loop label");
         }
 
         c.GotoLabel(loopLabel);
@@ -75,23 +76,30 @@ internal sealed class DustUpdateParallelismSystem : ModSystem
     {
         ThreadUnsafeCallWatchdog.Enable();
 
-        FasterParallel.For(
-            0,
-            Main.maxDust,
-            (inclusive, exclusive, _) =>
-            {
-                UpdateDustFiller(inclusive, exclusive);
-            }
-        );
-
-        ThreadUnsafeCallWatchdog.Disable();
+        try
+        {
+            FasterParallel.For(
+                0,
+                Main.maxDust,
+                (inclusive, exclusive, _) =>
+                {
+                    UpdateDustFiller(inclusive, exclusive);
+                }
+            );
+        }
+        finally
+        {
+            // Must always replay queued lighting changes, otherwise lights
+            // would silently freeze if the parallel loop threw.
+            ThreadUnsafeCallWatchdog.Disable();
+        }
     }
 
     private static void UpdateDustFillerEdit(ILContext il)
     {
         if (updateDustBody is null)
         {
-            throw new Exception("Could not find Dust::UpdateDust method body");
+            throw new("Could not find Dust::UpdateDust method body");
         }
 
         ILCursor c = new(il);
@@ -109,7 +117,7 @@ internal sealed class DustUpdateParallelismSystem : ModSystem
 
         if (loopVariableIndex == -1)
         {
-            throw new Exception("Could not find loop variable index");
+            throw new("Could not find loop variable index");
         }
 
         // Find where the loop variable is initialized and use our inclusive

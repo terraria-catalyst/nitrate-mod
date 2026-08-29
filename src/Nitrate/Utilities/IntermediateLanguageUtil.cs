@@ -73,11 +73,11 @@ internal static class IntermediateLanguageUtil
 
                             if (asyncInfo.CatchHandler.Offset >= 0)
                             {
-                                info.CatchHandler = asyncInfo.CatchHandler.IsEndOfMethod ? new InstructionOffset() : new InstructionOffset(resolveInstrOff(info.CatchHandler.Offset));
+                                info.CatchHandler = asyncInfo.CatchHandler.IsEndOfMethod ? new() : new InstructionOffset(resolveInstrOff(info.CatchHandler.Offset));
                             }
 
-                            info.Yields.AddRange(asyncInfo.Yields.Select(y => y.IsEndOfMethod ? new InstructionOffset() : new InstructionOffset(resolveInstrOff(y.Offset))));
-                            info.Resumes.AddRange(asyncInfo.Resumes.Select(y => y.IsEndOfMethod ? new InstructionOffset() : new InstructionOffset(resolveInstrOff(y.Offset))));
+                            info.Yields.AddRange(asyncInfo.Yields.Select(y => y.IsEndOfMethod ? new() : new InstructionOffset(resolveInstrOff(y.Offset))));
+                            info.Resumes.AddRange(asyncInfo.Resumes.Select(y => y.IsEndOfMethod ? new() : new InstructionOffset(resolveInstrOff(y.Offset))));
 
                             return info;
                         }
@@ -123,7 +123,7 @@ internal static class IntermediateLanguageUtil
                 }
             }
 
-            throw new Exception("Could not resolve instruction offset");
+            throw new("Could not resolve instruction offset");
         }
     }
 }

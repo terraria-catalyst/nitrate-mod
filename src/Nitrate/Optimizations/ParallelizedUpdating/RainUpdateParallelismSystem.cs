@@ -28,11 +28,9 @@ internal class RainUpdateParallelismSystem : ModSystem
         c.EmitDelegate(
             () =>
             {
-                if (!Main.raining)
-                {
-                    return;
-                }
-
+                // Vanilla updates rain inside DrawRain every frame regardless
+                // of Main.raining (leftover drops must keep falling), and only
+                // updates active drops.
                 FasterParallel.For(
                     0,
                     Main.maxRain,
@@ -40,7 +38,10 @@ internal class RainUpdateParallelismSystem : ModSystem
                     {
                         for (var i = inclusive; i < exclusive; i++)
                         {
-                            Main.rain[i].Update();
+                            if (Main.rain[i].active)
+                            {
+                                Main.rain[i].Update();
+                            }
                         }
                     }
                 );

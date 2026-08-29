@@ -8,16 +8,9 @@ namespace Nitrate.Optimizations;
 ///     matrix, subdivision data, and the color used to render the particle.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-internal readonly struct ParticleInstance
+internal readonly struct ParticleInstance(SimdMatrix world, Vector4 instanceUv, Vector4 instanceColor)
 {
-    public readonly SimdMatrix World;
-    public readonly Vector4 InstanceUv;
-    public readonly Vector4 InstanceColor;
-
-    public ParticleInstance(SimdMatrix world, Vector4 instanceUv, Vector4 instanceColor)
-    {
-        World = world;
-        InstanceUv = instanceUv;
-        InstanceColor = instanceColor;
-    }
+    public readonly SimdMatrix World = world;
+    public readonly Vector4 InstanceUv = instanceUv;
+    public readonly Vector4 InstanceColor = instanceColor;
 }

@@ -24,12 +24,27 @@ Configs: {
 
 		UsesAsyncSceneMetrics: {
 			Label: 使用异步场景度量
-			Tooltip: ""
+			Tooltip: 将对玩家周围物块的检查 (SceneMetrics) 分摊到多个帧, 几乎完全消除其开销.
 		}
 
 		UsesFasterPylonSystem: {
 			Label: 使用更快的晶塔系统
-			Tooltip: ""
+			Tooltip: 优化晶塔系统的工作方式.
+		}
+
+		ExperimentalGoreRenderer: {
+			Label: 实验性血肉渲染器
+			Tooltip: 通过单次 GPU 实例化绘制调用渲染所有血肉效果. 未放入图集的纹理回退到原版绘制方式. 如血肉效果出现视觉异常, 请禁用.
+		}
+
+		DebugProfiler: {
+			Label: 调试分析器
+			Tooltip: 测量 Nitrate 系统的运行时间，并每 N 帧将平均摘要输出到聊天栏。禁用时零开销。
+		}
+
+		DebugProfilerFlushIntervalFrames: {
+			Label: 分析器刷新间隔（帧）
+			Tooltip: 分析器摘要的输出频率（帧）。限制为 60-3600。
 		}
 	}
 }

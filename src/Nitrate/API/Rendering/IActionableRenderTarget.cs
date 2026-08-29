@@ -23,6 +23,12 @@ public interface IActionableRenderTarget : IDisposable
     RenderTarget2D RenderTarget { get; }
 
     /// <summary>
+    ///     Whether the target received render actions during the last update
+    ///     pass (and therefore has visible content worth compositing).
+    /// </summary>
+    bool HasContent { get; set; }
+
+    /// <summary>
     ///     Finishes the render target, disposing of any resources.
     /// </summary>
     void Finish();

@@ -58,13 +58,13 @@ internal sealed class NewLaserRulerRenderSystem : ModSystem
                 var num3 = MathHelper.Lerp(0.2f, 0.7f, MathHelper.Clamp(1f - num / num2, 0f, 1f));
                 var colorBackground = new Color(0.24f, 0.8f, 0.9f, 1.0f) * 0.125F * num3;
                 var colorLines = new Color(0.24f, 0.8f, 0.9f, 1.0f) * 0.25F * num3;
-                Main.spriteBatch.Draw(TextureAssets.BlackTile.Value, new Vector2(0, 0), null, colorBackground, 0F, Vector2.Zero, new Vector2(scaleX, scaleY), SpriteEffects.None, 0F);
+                Main.spriteBatch.Draw(TextureAssets.BlackTile.Value, new(0, 0), null, colorBackground, 0F, FnaVector2.Zero, new FnaVector2(scaleX, scaleY), SpriteEffects.None, 0F);
 
                 var screenTileWidth = (Main.screenWidth + 100) / 16;
                 var screenTileHeight = (Main.screenHeight + 100) / 16;
 
                 var vec = Main.screenPosition;
-                vec += new Vector2(-50f);
+                vec += new FnaVector2(-50f);
                 vec = vec.ToTileCoordinates().ToVector2() * 16f;
 
                 // Draw lines across X axis.
@@ -72,12 +72,12 @@ internal sealed class NewLaserRulerRenderSystem : ModSystem
                 {
                     Main.spriteBatch.Draw(
                         TextureAssets.BlackTile.Value,
-                        Main.ReverseGravitySupport(new Vector2(x, 0) * 16F - Main.screenPosition + vec - Vector2.One, 16F),
+                        Main.ReverseGravitySupport(new FnaVector2(x, 0) * 16F - Main.screenPosition + vec - FnaVector2.One, 16F),
                         new Rectangle(0, 0, 2, 16),
                         colorLines,
                         0F,
-                        Vector2.Zero,
-                        new Vector2(1F, scaleY),
+                        FnaVector2.Zero,
+                        new FnaVector2(1F, scaleY),
                         SpriteEffects.None,
                         0F
                     );
@@ -88,12 +88,12 @@ internal sealed class NewLaserRulerRenderSystem : ModSystem
                 {
                     Main.spriteBatch.Draw(
                         TextureAssets.BlackTile.Value,
-                        Main.ReverseGravitySupport(new Vector2(0, y) * 16F - Main.screenPosition + vec - Vector2.One, 16F),
+                        Main.ReverseGravitySupport(new FnaVector2(0, y) * 16F - Main.screenPosition + vec - FnaVector2.One, 16F),
                         new Rectangle(0, 0, 16, 2),
                         colorLines,
                         0F,
-                        Vector2.Zero,
-                        new Vector2(scaleX, 1F),
+                        FnaVector2.Zero,
+                        new FnaVector2(scaleX, 1F),
                         SpriteEffects.None,
                         0F
                     );
@@ -110,12 +110,12 @@ internal sealed class NewLaserRulerRenderSystem : ModSystem
                 // Draw 1st Y red column
                 Main.spriteBatch.Draw(
                     TextureAssets.BlackTile.Value,
-                    Main.ReverseGravitySupport(new Vector2(point.X, 0F) * 16F - Main.screenPosition + vec - Vector2.One, 16F),
+                    Main.ReverseGravitySupport(new FnaVector2(point.X, 0F) * 16F - Main.screenPosition + vec - FnaVector2.One, 16F),
                     new Rectangle(0, 0, 18, 16),
                     mouseHoverColor,
                     0F,
-                    Vector2.Zero,
-                    new Vector2(1F, mouseScaleY),
+                    FnaVector2.Zero,
+                    new FnaVector2(1F, mouseScaleY),
                     SpriteEffects.None,
                     0F
                 );
@@ -123,12 +123,12 @@ internal sealed class NewLaserRulerRenderSystem : ModSystem
                 // Draw X red column
                 Main.spriteBatch.Draw(
                     TextureAssets.BlackTile.Value,
-                    Main.ReverseGravitySupport(new Vector2(0F, point.Y) * 16F - Main.screenPosition + vec - Vector2.One, 16F),
+                    Main.ReverseGravitySupport(new FnaVector2(0F, point.Y) * 16F - Main.screenPosition + vec - FnaVector2.One, 16F),
                     new Rectangle(0, 0, 16, 18),
                     mouseHoverColor,
                     0F,
-                    Vector2.Zero,
-                    new Vector2(scaleX, 1F),
+                    FnaVector2.Zero,
+                    new FnaVector2(scaleX, 1F),
                     SpriteEffects.None,
                     0F
                 );
@@ -136,12 +136,12 @@ internal sealed class NewLaserRulerRenderSystem : ModSystem
                 // Draw 2nd Y red column
                 Main.spriteBatch.Draw(
                     TextureAssets.BlackTile.Value,
-                    Main.ReverseGravitySupport(new Vector2(point.X, point.Y + 1.125F) * 16F - Main.screenPosition + vec - Vector2.One, 16F),
+                    Main.ReverseGravitySupport(new FnaVector2(point.X, point.Y + 1.125F) * 16F - Main.screenPosition + vec - FnaVector2.One, 16F),
                     new Rectangle(0, 0, 18, 16),
                     mouseHoverColor,
                     0F,
-                    Vector2.Zero,
-                    new Vector2(1F, mouseScaleYReversed),
+                    FnaVector2.Zero,
+                    new FnaVector2(1F, mouseScaleYReversed),
                     SpriteEffects.None,
                     0F
                 );

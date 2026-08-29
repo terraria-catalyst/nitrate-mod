@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Nitrate.Core;
@@ -10,10 +9,14 @@ namespace Nitrate.Optimizations;
 
 internal abstract class ChunkCollection
 {
+    // Reusable buffer for chunk keys pending unloading, avoids per-frame
+    // allocations and lets us safely mutate Loaded while iterating it.
+    private static readonly List<Point> unload_buffer = new();
+
     protected readonly Dictionary<Point, byte> FailedPopulations = new();
 
-    public readonly List<Point> NeedsPopulating = new();
-    protected readonly List<Point> NeedsRePopulating = new();
+    public readonly HashSet<Point> NeedsPopulating = new();
+    protected readonly HashSet<Point> NeedsRePopulating = new();
     public Dictionary<Point, Chunk> Loaded { get; } = new();
 
     public RenderTarget2D? ScreenTarget { get; set; }
@@ -38,7 +41,7 @@ internal abstract class ChunkCollection
             RenderTargetUsage.PreserveContents
         );
 
-        Loaded[key] = new Chunk(target);
+        Loaded[key] = new(target);
         NeedsPopulating.Add(key);
     }
 
@@ -52,7 +55,7 @@ internal abstract class ChunkCollection
 
     public abstract void DrawChunksToChunkTarget(GraphicsDevice device);
 
-    public virtual void RenderChunksWithLighting(RenderTarget2D? screenSizeLightingBuffer, RenderTarget2D? screenSizeOverrideBuffer, WrapperShaderData<Assets.Effects.LightMapRenderer.Parameters> lightMapShader, Vector2 offscreenRange)
+    public virtual void RenderChunksWithLighting(RenderTarget2D? screenSizeLightingBuffer, RenderTarget2D? screenSizeOverrideBuffer, WrapperShaderData<Assets.Effects.LightMapRenderer.Parameters> lightMapShader, FnaVector2 offscreenRange)
     {
         if (ScreenTarget is null || screenSizeLightingBuffer is null)
         {
@@ -68,8 +71,8 @@ internal abstract class ChunkCollection
             lightMapShader.Parameters.overrideMap = screenSizeOverrideBuffer;
         }
 
-        lightMapShader.Parameters.size = new Vector2(screenSizeLightingBuffer.Width, screenSizeLightingBuffer.Height);
-        lightMapShader.Parameters.tileTargetSize = new Vector2(Main.instance.tileTarget.Width, Main.instance.tileTarget.Height);
+        lightMapShader.Parameters.size = new(screenSizeLightingBuffer.Width, screenSizeLightingBuffer.Height);
+        lightMapShader.Parameters.tileTargetSize = new(Main.instance.tileTarget.Width, Main.instance.tileTarget.Height);
 
         var targetSizeDiff = ScreenTarget.Size() - screenSizeLightingBuffer.Size() * 16;
 
@@ -89,7 +92,7 @@ internal abstract class ChunkCollection
             lightMapShader.Shader
         );
 
-        Main.spriteBatch.Draw(ScreenTarget, Vector2.Zero, Color.White);
+        Main.spriteBatch.Draw(ScreenTarget, FnaVector2.Zero, Color.White);
         Main.spriteBatch.End();
     }
 
@@ -150,34 +153,64 @@ internal abstract class ChunkCollection
 
     public virtual void RemoveOutOfBoundsAndPopulate(int topX, int bottomX, int topY, int bottomY)
     {
-        var copy = Loaded;
-        foreach (var key in copy.Keys)
+        // Collect keys to unload first: mutating Loaded while iterating it
+        // would throw InvalidOperationException.
+        unload_buffer.Clear();
+
+        foreach (var key in Loaded.Keys)
         {
             if ((key.X >= topX && key.X <= bottomX && key.Y >= topY && key.Y <= bottomY) || NeedsPopulating.Contains(key))
             {
                 continue;
             }
 
+            unload_buffer.Add(key);
+        }
+
+        foreach (var key in unload_buffer)
+        {
             UnloadChunk(key);
             Loaded.Remove(key);
             FailedPopulations.Remove(key);
         }
+
+        unload_buffer.Clear();
 
         foreach (var key in NeedsPopulating)
         {
             PopulateChunk(key);
         }
 
-        foreach (var key in NeedsPopulating.Except(NeedsRePopulating))
+        foreach (var key in NeedsPopulating)
         {
-            if (!FailedPopulations.TryAdd(key, 6))
+            // This chunk was freshly and successfully populated: reset any
+            // earlier failure counter so a later frameX == -1 (e.g. world
+            // sync) can retry repopulation again. Setting 6 here permanently
+            // disabled the retry mechanism.
+            if (!NeedsRePopulating.Contains(key))
             {
-                FailedPopulations[key] = 6;
+                FailedPopulations.Remove(key);
             }
         }
 
         NeedsPopulating.Clear();
-        NeedsPopulating.AddRange(NeedsRePopulating);
+
+        foreach (var key in NeedsRePopulating)
+        {
+            NeedsPopulating.Add(key);
+        }
+
         NeedsRePopulating.Clear();
+    }
+
+    /// <summary>
+    ///     Clears all per-world tracking state so stale keys from a previous
+    ///     world cannot leak into a newly loaded one.
+    /// </summary>
+    public virtual void ResetWorldCaches()
+    {
+        NeedsPopulating.Clear();
+        NeedsRePopulating.Clear();
+        FailedPopulations.Clear();
     }
 }

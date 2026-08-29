@@ -48,6 +48,8 @@ internal sealed class ChunkSystem : ModSystem
     private static readonly TileChunkCollection non_solid_tiles = new() { SolidLayer = false };
     private static readonly WallChunkCollection walls = new();
     private static readonly ChunkCollection[] chunk_collections = { solid_tiles, non_solid_tiles, walls };
+    private static readonly ChunkCollection[] tile_collections = { non_solid_tiles, solid_tiles };
+    private static readonly List<Point> chunk_invalidation_keys = new(5);
     private static RenderTarget2D? lightingBuffer;
     private static RenderTarget2D? overrideBuffer;
     private static Color[] colorBuffer = Array.Empty<Color>();
@@ -86,13 +88,7 @@ internal sealed class ChunkSystem : ModSystem
             var c = new ILCursor(il);
 
             c.GotoNext(MoveType.After, x => x.MatchCallOrCallvirt<Main>(nameof(Main.DoLightTiles)));
-            c.EmitDelegate(
-                () =>
-                {
-                    PopulateLightingBuffer();
-                    // TransferTileSpaceBufferToScreenSpaceBuffer(Main.graphics.GraphicsDevice);
-                }
-            );
+            c.EmitDelegate(PopulateLightingBuffer);
         };
 
         On_Main.DoDraw_Tiles_Solid += [StackTraceHidden](orig, self) =>
@@ -104,13 +100,13 @@ internal sealed class ChunkSystem : ModSystem
         Main.RunOnMainThread(
             () =>
             {
-                lightingBuffer = new RenderTarget2D(
+                lightingBuffer = new(
                     Main.graphics.GraphicsDevice,
                     (int)Math.Ceiling(Main.instance.tileTarget.Width / 16f),
                     (int)Math.Ceiling(Main.instance.tileTarget.Height / 16f)
                 );
 
-                overrideBuffer = new RenderTarget2D(
+                overrideBuffer = new(
                     Main.graphics.GraphicsDevice,
                     (int)Math.Ceiling(Main.instance.tileTarget.Width / 16f),
                     (int)Math.Ceiling(Main.instance.tileTarget.Height / 16f)
@@ -121,7 +117,7 @@ internal sealed class ChunkSystem : ModSystem
 
                 foreach (var chunkCollection in chunk_collections)
                 {
-                    chunkCollection.ScreenTarget = new RenderTarget2D(Main.graphics.GraphicsDevice, Main.instance.tileTarget.Width, Main.instance.tileTarget.Height);
+                    chunkCollection.ScreenTarget = new(Main.graphics.GraphicsDevice, Main.instance.tileTarget.Width, Main.instance.tileTarget.Height);
                 }
 
                 // screenSizeLightingBuffer = new RenderTarget2D(Main.graphics.GraphicsDevice, Main.instance.tileTarget.Width, Main.instance.tileTarget.Width);
@@ -140,7 +136,7 @@ internal sealed class ChunkSystem : ModSystem
     {
         lightingBuffer?.Dispose();
 
-        lightingBuffer = new RenderTarget2D(
+        lightingBuffer = new(
             Main.graphics.GraphicsDevice,
             (int)Math.Ceiling(Main.instance.tileTarget.Width / 16f),
             (int)Math.Ceiling(Main.instance.tileTarget.Height / 16f)
@@ -148,7 +144,7 @@ internal sealed class ChunkSystem : ModSystem
 
         overrideBuffer?.Dispose();
 
-        overrideBuffer = new RenderTarget2D(
+        overrideBuffer = new(
             Main.graphics.GraphicsDevice,
             (int)Math.Ceiling(Main.instance.tileTarget.Width / 16f),
             (int)Math.Ceiling(Main.instance.tileTarget.Height / 16f)
@@ -157,7 +153,7 @@ internal sealed class ChunkSystem : ModSystem
         foreach (var chunkCollection in chunk_collections)
         {
             chunkCollection.ScreenTarget?.Dispose();
-            chunkCollection.ScreenTarget = new RenderTarget2D(Main.graphics.GraphicsDevice, Main.instance.tileTarget.Width, Main.instance.tileTarget.Height);
+            chunkCollection.ScreenTarget = new(Main.graphics.GraphicsDevice, Main.instance.tileTarget.Width, Main.instance.tileTarget.Height);
         }
 
         // screenSizeLightingBuffer?.Dispose();
@@ -196,7 +192,7 @@ internal sealed class ChunkSystem : ModSystem
         foreach (var chunkCollection in chunk_collections)
         {
             chunkCollection.Loaded.Clear();
-            chunkCollection.NeedsPopulating.Clear();
+            chunkCollection.ResetWorldCaches();
         }
     }
 
@@ -259,33 +255,55 @@ internal sealed class ChunkSystem : ModSystem
         }
 
         var checkDynamicLighting = Main.LocalPlayer.dangerSense || Main.LocalPlayer.findTreasure || Main.LocalPlayer.biomeSight;
+
+        var bufferWidth = lightingBuffer.Width;
+        var bufferHeight = lightingBuffer.Height;
+
+        var baseTileX = (int)Math.Floor(Main.sceneTilePos.X / 16f);
+        var baseTileY = (int)Math.Floor(Main.sceneTilePos.Y / 16f);
+
         FasterParallel.For(
             0,
-            colorBuffer.Length,
+            bufferHeight,
             (inclusive, exclusive, _) =>
             {
-                for (var i = inclusive; i < exclusive; i++)
+                var i = inclusive * bufferWidth;
+
+                for (var y = inclusive; y < exclusive; y++)
                 {
-                    var x = i % lightingBuffer.Width;
-                    var y = i / lightingBuffer.Width;
+                    var tileX = baseTileX;
+                    var tileY = baseTileY + y;
 
-                    // FIXME?
-                    var tileX = (int)Math.Floor(Main.sceneTilePos.X / 16f) + x;
-                    var tileY = (int)Math.Floor(Main.sceneTilePos.Y / 16f) + y;
-
-                    colorBuffer[i] = Lighting.GetColor(tileX, tileY);
-
-                    var overrideColor = Color.Transparent;
-
-                    if (checkDynamicLighting)
+                    for (var x = 0; x < bufferWidth; x++)
                     {
-                        solid_tiles.TryGetDynamicLighting(tileX, tileY, colorBuffer[i], ref overrideColor);
+                        colorBuffer[i++] = Lighting.GetColor(tileX++, tileY);
                     }
-
-                    overrideColorBuffer[i] = overrideColor;
                 }
             }
         );
+
+        // The dynamic lighting checks reach into mod hooks (ModTile
+        // overrides, IsTileSpelunkable/IsTileBiomeSightable) that are not
+        // guaranteed to be thread-safe, so the override map is computed on
+        // the main thread. It is screen-sized (tileTarget / 16) and the cheap
+        // Lighting.GetColor part already happened above.
+        if (checkDynamicLighting)
+        {
+            var i = 0;
+
+            for (var y = 0; y < bufferHeight; y++)
+            {
+                var tileX = baseTileX;
+                var tileY = baseTileY + y;
+
+                for (var x = 0; x < bufferWidth; x++)
+                {
+                    var overrideColor = Color.Transparent;
+                    solid_tiles.TryGetDynamicLighting(tileX++, tileY, colorBuffer[i], ref overrideColor);
+                    overrideColorBuffer[i++] = overrideColor;
+                }
+            }
+        }
 
         // SetDataPointerEXT skips some overhead.
         unsafe
@@ -309,42 +327,15 @@ internal sealed class ChunkSystem : ModSystem
 
     private static void TileStateChanged(int i, int j)
     {
-        var chunkX = (int)Math.Floor(i / (ChunkSize / 16.0));
-        var chunkY = (int)Math.Floor(j / (ChunkSize / 16.0));
+        CollectInvalidationKeys(i, j);
 
-        List<Point> chunkKeys = new()
+        foreach (var chunkKey in chunk_invalidation_keys)
         {
-            new Point(chunkX, chunkY),
-        };
-
-        if (i % ChunkSize < edge_threshold)
-        {
-            chunkKeys.Add(new Point(chunkX - 1, chunkY));
-        }
-        else if (i % ChunkSize > ChunkSize - edge_threshold)
-        {
-            chunkKeys.Add(new Point(chunkX + 1, chunkY));
-        }
-
-        if (j % ChunkSize < edge_threshold)
-        {
-            chunkKeys.Add(new Point(chunkX, chunkY - 1));
-        }
-        else if (j % ChunkSize > ChunkSize - edge_threshold)
-        {
-            chunkKeys.Add(new Point(chunkX, chunkY + 1));
-        }
-
-        foreach (var chunkCollection in new[] { non_solid_tiles, solid_tiles })
-        {
-            foreach (var chunkKey in chunkKeys)
+            foreach (var chunkCollection in tile_collections)
             {
-                if (!chunkCollection.Loaded.ContainsKey(chunkKey))
-                {
-                    return;
-                }
-
-                if (!chunkCollection.NeedsPopulating.Contains(chunkKey))
+                // An unloaded chunk is off-screen; it will be populated fresh
+                // once loaded, so it doesn't need invalidation.
+                if (chunkCollection.Loaded.ContainsKey(chunkKey))
                 {
                     chunkCollection.NeedsPopulating.Add(chunkKey);
                 }
@@ -354,43 +345,51 @@ internal sealed class ChunkSystem : ModSystem
 
     private static void WallStateChanged(int i, int j)
     {
-        var chunkX = (int)Math.Floor(i / (ChunkSize / 16.0));
-        var chunkY = (int)Math.Floor(j / (ChunkSize / 16.0));
+        CollectInvalidationKeys(i, j);
 
-        List<Point> chunkKeys = new()
+        foreach (var chunkKey in chunk_invalidation_keys)
         {
-            new Point(chunkX, chunkY),
-        };
-
-        if (i % ChunkSize < edge_threshold)
-        {
-            chunkKeys.Add(new Point(chunkX - 1, chunkY));
-        }
-        else if (i % ChunkSize > ChunkSize - edge_threshold)
-        {
-            chunkKeys.Add(new Point(chunkX + 1, chunkY));
-        }
-
-        if (j % ChunkSize < edge_threshold)
-        {
-            chunkKeys.Add(new Point(chunkX, chunkY - 1));
-        }
-        else if (j % ChunkSize > ChunkSize - edge_threshold)
-        {
-            chunkKeys.Add(new Point(chunkX, chunkY + 1));
-        }
-
-        foreach (var chunkKey in chunkKeys)
-        {
-            if (!walls.Loaded.ContainsKey(chunkKey))
-            {
-                return;
-            }
-
-            if (!walls.NeedsPopulating.Contains(chunkKey))
+            // An unloaded chunk is off-screen; it will be populated fresh
+            // once loaded, so it doesn't need invalidation.
+            if (walls.Loaded.ContainsKey(chunkKey))
             {
                 walls.NeedsPopulating.Add(chunkKey);
             }
+        }
+    }
+
+    // Fires for every tile change (framing, grass spread, fluids, world
+    // sync...), so this must not allocate.
+    private static void CollectInvalidationKeys(int i, int j)
+    {
+        chunk_invalidation_keys.Clear();
+
+        // Chunk coordinates work in tiles (ChunkSize is in pixels).
+        var chunkSizeTiles = ChunkSize / 16;
+        var chunkX = i / chunkSizeTiles;
+        var chunkY = j / chunkSizeTiles;
+
+        chunk_invalidation_keys.Add(new(chunkX, chunkY));
+
+        var localX = i % chunkSizeTiles;
+        var localY = j % chunkSizeTiles;
+
+        if (localX < edge_threshold)
+        {
+            chunk_invalidation_keys.Add(new(chunkX - 1, chunkY));
+        }
+        else if (localX > chunkSizeTiles - edge_threshold)
+        {
+            chunk_invalidation_keys.Add(new(chunkX + 1, chunkY));
+        }
+
+        if (localY < edge_threshold)
+        {
+            chunk_invalidation_keys.Add(new(chunkX, chunkY - 1));
+        }
+        else if (localY > chunkSizeTiles - edge_threshold)
+        {
+            chunk_invalidation_keys.Add(new(chunkX, chunkY + 1));
         }
     }
 

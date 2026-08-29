@@ -25,6 +25,8 @@ public static class ActionableRenderTargetSystem
     {
         public List<Action> Actions { get; } = new();
 
+        public bool HasContent { get; set; }
+
         public RenderTarget2D RenderTarget { get; } = new(
             Main.graphics.GraphicsDevice,
             Main.screenWidth,
@@ -92,9 +94,19 @@ public static class ActionableRenderTargetSystem
 
             var device = Main.graphics.GraphicsDevice;
 
+            // Snapshot the current bindings (backbuffer when unbound) and
+            // restore them after the pass: leaving an offscreen target bound
+            // would corrupt any drawing done before the next explicit rebind.
+            var bindings = device.GetRenderTargets();
+
             foreach (var target in targets.Values)
             {
-                var bindings = device.GetRenderTargets();
+                target.HasContent = target.Actions.Count > 0;
+
+                if (!target.HasContent)
+                {
+                    continue;
+                }
 
                 device.SetRenderTarget(target.RenderTarget);
                 device.Clear(Color.Transparent);
@@ -104,28 +116,49 @@ public static class ActionableRenderTargetSystem
                     action.Invoke();
                 }
 
-                device.SetRenderTargets(bindings);
                 target.Finish();
             }
+
+            device.SetRenderTargets(bindings);
         }
 
         private static void DrawRenderTargets(On_Main.orig_DrawProjectiles orig, Main self)
         {
             orig(self);
+            
+            var drewAny = false;
+
+            foreach (var target in targets.Values)
+            {
+                if (target.HasContent)
+                {
+                    drewAny = true;
+
+                    break;
+                }
+            }
+
+            if (!drewAny)
+            {
+                return;
+            }
 
             Main.spriteBatch.Begin(
                 SpriteSortMode.Immediate,
                 BlendState.AlphaBlend,
-                SamplerState.PointWrap,
+                SamplerState.PointClamp,
                 DepthStencilState.None,
                 RasterizerState.CullNone,
                 null,
-                Main.GameViewMatrix.TransformationMatrix
+                FnaMatrix.Identity
             );
 
-            foreach (var id in targets.Keys)
+            foreach (var target in targets.Values)
             {
-                Main.spriteBatch.Draw(targets[id].RenderTarget, Vector2.Zero, Color.White);
+                if (target.HasContent)
+                {
+                    Main.spriteBatch.Draw(target.RenderTarget, FnaVector2.Zero, Color.White);
+                }
             }
 
             Main.spriteBatch.End();
@@ -174,7 +207,17 @@ public static class ActionableRenderTargetSystem
     /// </param>
     public static void RegisterRenderTarget(string id, Func<IActionableRenderTarget> target)
     {
-        Main.RunOnMainThread(() => targets[id] = target());
+        Main.RunOnMainThread(
+            () =>
+            {
+                if (targets.TryGetValue(id, out var existing))
+                {
+                    existing.Dispose();
+                }
+
+                targets[id] = target();
+            }
+        );
     }
 
     /// <summary>
@@ -184,6 +227,9 @@ public static class ActionableRenderTargetSystem
     /// <param name="renderAction">The action to be executed.</param>
     public static void QueueRenderAction(string id, Action renderAction)
     {
-        targets[id].Actions.Add(renderAction);
+        if (targets.TryGetValue(id, out var target))
+        {
+            target.Actions.Add(renderAction);
+        }
     }
 }

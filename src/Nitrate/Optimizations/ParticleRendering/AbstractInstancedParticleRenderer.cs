@@ -7,22 +7,23 @@ using Terraria.ModLoader;
 
 namespace Nitrate.Optimizations;
 
-internal abstract class AbstractInstancedParticleRenderer<TParticle> : ModSystem where TParticle : unmanaged
+internal abstract class AbstractInstancedParticleRenderer<TParticle>(int particleCount, string targetName) : ModSystem
+    where TParticle : unmanaged
 {
-    protected readonly TParticle[] Particles;
-    private readonly string targetName;
+    protected readonly TParticle[] Particles = new TParticle[particleCount];
     protected IndexBuffer? IndexBuffer;
     protected DynamicVertexBuffer? InstanceBuffer;
     protected Texture2D? ParticleAtlas;
     protected VertexBuffer? VertexBuffer;
 
-    protected AbstractInstancedParticleRenderer(int particleCount, string targetName)
-    {
-        Particles = new TParticle[particleCount];
-        this.targetName = targetName;
-    }
-
     protected abstract Lazy<Effect> InstanceParticleRenderer { get; }
+
+    /// <summary>
+    ///     Whether this renderer registers its own render target. Renderers
+    ///     sharing another target (e.g. rain compositing into the dust target)
+    ///     return false and just queue actions into it.
+    /// </summary>
+    protected virtual bool RegistersRenderTarget => true;
 
     public override void Load()
     {
@@ -33,13 +34,13 @@ internal abstract class AbstractInstancedParticleRenderer<TParticle> : ModSystem
         Main.RunOnMainThread(
             () =>
             {
-                VertexBuffer = new VertexBuffer(device, typeof(VertexPositionTexture), ParticleRendererConstants.PARTICLE.Length, BufferUsage.None);
-                IndexBuffer = new IndexBuffer(device, IndexElementSize.SixteenBits, ParticleRendererConstants.PARTICLE_INDICES.Length, BufferUsage.None);
+                VertexBuffer = new(device, typeof(VertexPositionTexture), ParticleRendererConstants.PARTICLE.Length, BufferUsage.None);
+                IndexBuffer = new(device, IndexElementSize.SixteenBits, ParticleRendererConstants.PARTICLE_INDICES.Length, BufferUsage.None);
 
                 VertexBuffer.SetData(0, ParticleRendererConstants.PARTICLE, 0, ParticleRendererConstants.PARTICLE.Length, VertexPositionTexture.VertexDeclaration.VertexStride);
                 IndexBuffer.SetData(0, ParticleRendererConstants.PARTICLE_INDICES, 0, ParticleRendererConstants.PARTICLE_INDICES.Length);
 
-                InstanceBuffer = new DynamicVertexBuffer(device, ParticleRendererConstants.INSTANCE_DATA, Particles.Length, BufferUsage.None);
+                InstanceBuffer = new(device, ParticleRendererConstants.INSTANCE_DATA, Particles.Length, BufferUsage.None);
 
                 _ = InstanceParticleRenderer.Value;
 
@@ -52,7 +53,10 @@ internal abstract class AbstractInstancedParticleRenderer<TParticle> : ModSystem
     {
         base.PostSetupContent();
 
-        ActionableRenderTargetSystem.RegisterRenderTarget(targetName);
+        if (RegistersRenderTarget)
+        {
+            ActionableRenderTargetSystem.RegisterRenderTarget(targetName);
+        }
     }
 
     public override void Unload()
@@ -76,17 +80,17 @@ internal abstract class AbstractInstancedParticleRenderer<TParticle> : ModSystem
 internal static class ParticleRendererConstants
 {
     internal static readonly VertexPositionTexture[] PARTICLE =
-    {
-        new(Vector3.Zero, Vector2.Zero),
-        new(Vector3.UnitX, Vector2.UnitX),
-        new(new Vector3(1, 1, 0), Vector2.One),
-        new(Vector3.UnitY, Vector2.UnitY),
-    };
+    [
+        new(Vector3.Zero, FnaVector2.Zero),
+        new(Vector3.UnitX, FnaVector2.UnitX),
+        new(new(1, 1, 0), FnaVector2.One),
+        new(Vector3.UnitY, FnaVector2.UnitY),
+    ];
 
     internal static readonly short[] PARTICLE_INDICES =
-    {
+    [
         0, 1, 2, 2, 3, 0,
-    };
+    ];
 
     public static readonly VertexDeclaration INSTANCE_DATA = new(
         new VertexElement(0, VertexElementFormat.Vector4, VertexElementUsage.Normal, 0),

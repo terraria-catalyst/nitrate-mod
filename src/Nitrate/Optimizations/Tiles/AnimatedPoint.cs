@@ -1,19 +1,12 @@
 ﻿namespace Nitrate.Optimizations;
 
-public struct AnimatedPoint
+public struct AnimatedPoint(int x, int y, AnimatedPointType type)
 {
-    public int X { get; set; }
+    public int X { get; set; } = x;
 
-    public int Y { get; set; }
+    public int Y { get; set; } = y;
 
-    public AnimatedPointType Type { get; set; }
-
-    public AnimatedPoint(int x, int y, AnimatedPointType type)
-    {
-        X = x;
-        Y = y;
-        Type = type;
-    }
+    public AnimatedPointType Type { get; set; } = type;
 }
 
 public enum AnimatedPointType

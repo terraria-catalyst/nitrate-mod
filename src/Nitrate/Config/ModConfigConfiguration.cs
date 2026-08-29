@@ -37,6 +37,18 @@ internal sealed class ModConfigConfiguration : IConfiguration
         [UsedImplicitly(ImplicitUseKindFlags.Access | ImplicitUseKindFlags.Assign)]
         public bool UsesFasterPylonSystem { get; set; }
 
+        [DefaultValue(true)]
+        [UsedImplicitly(ImplicitUseKindFlags.Access | ImplicitUseKindFlags.Assign)]
+        public bool ExperimentalGoreRenderer { get; set; }
+
+        [DefaultValue(false)]
+        [UsedImplicitly(ImplicitUseKindFlags.Access | ImplicitUseKindFlags.Assign)]
+        public bool DebugProfiler { get; set; }
+
+        [DefaultValue(300)]
+        [UsedImplicitly(ImplicitUseKindFlags.Access | ImplicitUseKindFlags.Assign)]
+        public int DebugProfilerFlushIntervalFrames { get; set; }
+
         /*[DefaultValue(true)]
         [UsedImplicitly(ImplicitUseKindFlags.Access | ImplicitUseKindFlags.Assign)]
         public bool FasterCursor { get; set; }*/
@@ -73,4 +85,10 @@ internal sealed class ModConfigConfiguration : IConfiguration
         get => Config.UsesFasterPylonSystem;
         set => Config.UsesFasterPylonSystem = value;
     }
+
+    bool IConfiguration.ExperimentalGoreRenderer => Config.ExperimentalGoreRenderer;
+
+    bool IConfiguration.DebugProfiler => Config.DebugProfiler;
+
+    int IConfiguration.DebugProfilerFlushIntervalFrames => Config.DebugProfilerFlushIntervalFrames;
 }

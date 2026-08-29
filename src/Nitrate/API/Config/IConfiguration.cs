@@ -41,4 +41,19 @@ public interface IConfiguration
     ///     If the faster pylon system should be active
     /// </summary>
     bool UsesFasterPylonSystem { get; set; }
+
+    /// <summary>
+    ///     Whether the experimental instanced gore renderer is in use.
+    /// </summary>
+    bool ExperimentalGoreRenderer { get; }
+
+    /// <summary>
+    ///     Whether the debug profiler instrumentation is enabled.
+    /// </summary>
+    bool DebugProfiler { get; }
+
+    /// <summary>
+    ///     How often (in frames) the debug profiler flushes its summary.
+    /// </summary>
+    int DebugProfilerFlushIntervalFrames { get; }
 }

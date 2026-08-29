@@ -15,16 +15,20 @@ public static class ColorBuffer
         (+1, +0),
     ];
 
+    // Column-major order to match vanilla Lighting.GetColor9Slice:
+    // slices[(column + 1) * 3 + (row + 1)], i.e. the left column occupies
+    // indices 0-2 (top to bottom), not the top row. Row-major ordering here
+    // swapped corners and edges of the 3x3 light neighborhood.
     private static readonly (int x, int y)[] square_offsets =
     [
         (-1, -1),
-        (+0, -1),
-        (+1, -1),
         (-1, +0),
-        (+0, +0),
-        (+1, +0),
         (-1, +1),
+        (+0, -1),
+        (+0, +0),
         (+0, +1),
+        (+1, -1),
+        (+1, +0),
         (+1, +1),
     ];
 
@@ -88,11 +92,13 @@ public static class ColorBuffer
                 var unscaledX = unscaledSize.X / 16f + Lighting.OffScreenTiles * 2 + 10;
                 var unscaledY = unscaledSize.Y / 16f + Lighting.OffScreenTiles * 2;
 
-                // Simplify the condition by taking advantage of obvious logic
-                // of a bounding box.
-                //    (realX - 1 >= 0 && realY - 1 >= 0 && realX - 1 <= unscaledX && realY - 1 <= unscaledY)
-                // && (realX + 1 >= 0 && realY + 1 >= 0 && realX + 1 <= unscaledX && realY + 1 <= unscaledY)
-                if (realX - 1 >= 0 && realY - 1 >= 0 && realX + 1 <= unscaledX && realY + 1 <= unscaledY)
+                // Bounds mirror vanilla LegacyLighting.GetColor: exclusive upper
+                // limits (`<`), X padded by an extra 10. Using `<=` allowed one
+                // index past _states' dimensions and crashed on zoom levels
+                // where UnscaledSize.X / 16 is not integral.
+                //    (realX - 1 >= 0 && realY - 1 >= 0 && realX - 1 < unscaledX && realY - 1 < unscaledY)
+                // && (realX + 1 >= 0 && realY + 1 >= 0 && realX + 1 < unscaledX && realY + 1 < unscaledY)
+                if (realX - 1 >= 0 && realY - 1 >= 0 && realX + 1 < unscaledX && realY + 1 < unscaledY)
                 {
                     for (var i = 0; i < offsets.Length; i++)
                     {
@@ -101,7 +107,7 @@ public static class ColorBuffer
                         var localY = realY + offset.y;
 
                         var state = legacy._states[localX][localY];
-                        colors[i] = new Vector3(state.R, state.G, state.B);
+                        colors[i] = new(state.R, state.G, state.B);
                     }
                 }
                 else
@@ -112,14 +118,14 @@ public static class ColorBuffer
                         var localX = realX + offset.x;
                         var localY = realY + offset.y;
 
-                        if (localX < 0 || localY < 0 || localX > unscaledX || localY > unscaledY)
+                        if (localX < 0 || localY < 0 || localX >= unscaledX || localY >= unscaledY)
                         {
                             colors[i] = Vector3.Zero;
                         }
                         else
                         {
                             var state = legacy._states[localX][localY];
-                            colors[i] = new Vector3(state.R, state.G, state.B);
+                            colors[i] = new(state.R, state.G, state.B);
                         }
                     }
                 }
@@ -164,6 +170,18 @@ public static class ColorBuffer
                             ];
                         }
                     }
+                }
+
+                break;
+            }
+
+            default:
+            {
+                // Third-party lighting engines: fall back to the virtual
+                // vanilla path instead of leaving stackalloc garbage behind.
+                for (var i = 0; i < offsets.Length; i++)
+                {
+                    colors[i] = engine.GetColor(x + offsets[i].x, y + offsets[i].y);
                 }
 
                 break;

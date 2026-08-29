@@ -10,8 +10,15 @@ namespace Nitrate.API.Listeners;
 ///     A static, toggleable watchdog that hooks into various unsafe methods to
 ///     suspend their execution until the watchdog is disabled.
 /// </summary>
+/// <remarks>
+///     Deferred calls are stored as struct records instead of closures:
+///     dust AI can issue hundreds of <c>AddLight</c> calls per frame and a
+///     closure per call is measurable garbage.
+/// </remarks>
 public static class ThreadUnsafeCallWatchdog
 {
+    private readonly record struct DeferredLight(int I, int J, float A, float B, float C, bool Torch);
+
     [UsedImplicitly(ImplicitUseKindFlags.InstantiatedWithFixedConstructorSignature)]
     private sealed class ThreadUnsafeCallWatchdogImpl : ModSystem
     {
@@ -27,7 +34,7 @@ public static class ThreadUnsafeCallWatchdog
         {
             if (Enabled)
             {
-                actions.Add(() => orig(i, j, torchId, lightAmount));
+                deferred_lights.Enqueue(new(i, j, torchId, lightAmount, 0, Torch: true));
 
                 return;
             }
@@ -39,7 +46,7 @@ public static class ThreadUnsafeCallWatchdog
         {
             if (Enabled)
             {
-                actions.Add(() => orig(i, j, r, g, b));
+                deferred_lights.Enqueue(new(i, j, r, g, b, Torch: false));
 
                 return;
             }
@@ -48,7 +55,7 @@ public static class ThreadUnsafeCallWatchdog
         }
     }
 
-    private static readonly ConcurrentBag<Action> actions = new();
+    private static readonly ConcurrentQueue<DeferredLight> deferred_lights = new();
 
     /// <summary>
     ///     Whether the watchdog is currently enabled.
@@ -61,7 +68,7 @@ public static class ThreadUnsafeCallWatchdog
     public static void Enable()
     {
         Enabled = true;
-        actions.Clear();
+        deferred_lights.Clear();
     }
 
     /// <summary>
@@ -69,13 +76,19 @@ public static class ThreadUnsafeCallWatchdog
     /// </summary>
     public static void Disable()
     {
+        // Disabled first so replayed calls pass straight through the hooks.
         Enabled = false;
 
-        foreach (var action in actions)
+        while (deferred_lights.TryDequeue(out var light))
         {
-            action();
+            if (light.Torch)
+            {
+                Lighting.AddLight(light.I, light.J, (int)light.A, light.B);
+            }
+            else
+            {
+                Lighting.AddLight(light.I, light.J, light.A, light.B, light.C);
+            }
         }
-
-        actions.Clear();
     }
 }

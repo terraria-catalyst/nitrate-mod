@@ -35,19 +35,70 @@ internal sealed class TileChunkCollection : ChunkCollection
 
     public override void PopulateChunk(Point key)
     {
-        var chunk = Loaded[key];
+        if (!Loaded.TryGetValue(key, out var chunk))
+        {
+            return;
+        }
+
         var target = chunk.RenderTarget;
+
+        FnaVector2 chunkPositionWorld = new(key.X * ChunkSystem.ChunkSize, key.Y * ChunkSystem.ChunkSize);
+
+        var sizeTiles = ChunkSystem.ChunkSize / 16;
+
+        Point chunkPositionTile = new((int)chunkPositionWorld.X / 16, (int)chunkPositionWorld.Y / 16);
+
+        // Tiles with frameX == -1 are not framed yet and would bake as
+        // garbage (holes). Pre-scan BEFORE clearing the target: retry a
+        // bounded number of times while keeping the previous content visible,
+        // since WorldGen frames pending tiles within a few ticks and every
+        // TileFrame re-invalidates the chunk for a fresh bake. The budget
+        // counts bake attempts, not offending tiles (a single sync can leave
+        // dozens of unframed tiles in one chunk).
+        //
+        // Only ACTIVE tiles count: WorldGen.KillTile permanently marks killed
+        // (inactive) tiles with frameX == -1, and those must never trigger a
+        // retry - they would keep chunks in the retry loop forever.
+        //
+        // AnimatedPoints must NOT be cleared during retries either: trees,
+        // vines etc. are drawn every frame from them, and wiping them would
+        // make background objects vanish until the bake succeeds.
+        var hasUnframedTiles = false;
+
+        for (var i = 0; i < sizeTiles && !hasUnframedTiles; i++)
+        {
+            for (var j = 0; j < sizeTiles; j++)
+            {
+                var scanTile = Framing.GetTileSafely(chunkPositionTile.X + i, chunkPositionTile.Y + j);
+
+                if (scanTile.HasTile && scanTile.frameX == -1)
+                {
+                    hasUnframedTiles = true;
+
+                    break;
+                }
+            }
+        }
+
+        if (hasUnframedTiles)
+        {
+            FailedPopulations.TryGetValue(key, out var attempts);
+
+            if (attempts < 30)
+            {
+                FailedPopulations[key] = (byte)(attempts + 1);
+                NeedsRePopulating.Add(key);
+
+                return;
+            }
+        }
+
+        FailedPopulations.Remove(key);
 
         chunk.AnimatedPoints.Clear();
 
         using (target.Scope(clearColor: Color.Transparent))
         {
-            Vector2 chunkPositionWorld = new(key.X * ChunkSystem.ChunkSize, key.Y * ChunkSystem.ChunkSize);
-
-            var sizeTiles = ChunkSystem.ChunkSize / 16;
-
-            Point chunkPositionTile = new((int)chunkPositionWorld.X / 16, (int)chunkPositionWorld.Y / 16);
-
             Main.tileBatch.Begin();
 
             Main.spriteBatch.Begin(
@@ -72,20 +123,11 @@ internal sealed class TileChunkCollection : ChunkCollection
 
                     var tile = Framing.GetTileSafely(tileX, tileY);
 
+                    // Unframed tiles bake as garbage; they are re-baked once
+                    // WorldGen frames them (which raises TileFrame).
                     if (tile.frameX == -1)
                     {
-                        if (!FailedPopulations.TryAdd(key, 0))
-                        {
-                            FailedPopulations[key]++;
-                        }
-                    }
-
-                    if (FailedPopulations.TryGetValue(key, out var value) && value < 6 && tile.frameX == -1)
-                    {
-                        Main.tileBatch.End();
-                        Main.spriteBatch.End();
-                        NeedsRePopulating.Add(key);
-                        return;
+                        continue;
                     }
 
                     if (!tile.HasTile || Main.instance.TilesRenderer.IsTileDrawLayerSolid(tile.type) != SolidLayer)
@@ -95,7 +137,7 @@ internal sealed class TileChunkCollection : ChunkCollection
 
                     if (AnimatedTileRegistry.IsTilePossiblyAnimated(tile.TileType))
                     {
-                        chunk.AnimatedPoints.Add(new AnimatedPoint(tileX, tileY, AnimatedPointType.AnimatedTile));
+                        chunk.AnimatedPoints.Add(new(tileX, tileY, AnimatedPointType.AnimatedTile));
                     }
                     /*else if (IsTileDynamic(tile, tileX, tileY))
                     {
@@ -155,10 +197,10 @@ internal sealed class TileChunkCollection : ChunkCollection
                 // Therefore this check needs to be made as it's more robust.
                 if (target.IsDisposed)
                 {
-                    throw new Exception("Attempted to render a disposed chunk.");
+                    throw new("Attempted to render a disposed chunk.");
                 }
 
-                Main.spriteBatch.Draw(target, new Vector2(chunkArea.X, chunkArea.Y) - screenPosition + new Vector2(Main.offScreenRange), Color.White);
+                Main.spriteBatch.Draw(target, new FnaVector2(chunkArea.X, chunkArea.Y) - screenPosition + new FnaVector2(Main.offScreenRange), Color.White);
             }
 
             Main.spriteBatch.End();
@@ -167,18 +209,20 @@ internal sealed class TileChunkCollection : ChunkCollection
 
     private static bool DetermineIfThereAreTooManyAnimatedPointsInView()
     {
-        var a = Stopwatch.StartNew();
         /*
         var totalPoints = Loaded.Values.Sum(x => x.AnimatedPoints.Count);
         // Main.NewText(totalPoints);
         ContainsTooManyAnimatedPoints = totalPoints > ArbitraryAnimatedTileThreshold;
         */
-        Main.instance.TilesRenderer.GetScreenDrawArea(Main.screenPosition, new Vector2(Main.offScreenRange) + (Main.Camera.UnscaledPosition - Main.Camera.ScaledPosition), out var firstTileX, out var lastTileX, out var firstTileY, out var lastTileY);
+        Main.instance.TilesRenderer.GetScreenDrawArea(Main.screenPosition, new FnaVector2(Main.offScreenRange) + (Main.Camera.UnscaledPosition - Main.Camera.ScaledPosition), out var firstTileX, out var lastTileX, out var firstTileY, out var lastTileY);
 
         var animatedCount = 0;
         for (var x = firstTileX - 2; x <= lastTileX + 2; x++)
         {
-            for (var y = firstTileY; y <= lastTileY + 4; y++)
+            // Exclusive upper bound like vanilla: lastTileY is already clamped
+            // to maxTilesY - 4, so an inclusive loop would read Main.tile at
+            // exactly maxTilesY and throw at the bottom of the world.
+            for (var y = firstTileY; y < lastTileY + 4; y++)
             {
                 var tile = Main.tile[x, y];
 
@@ -200,7 +244,7 @@ internal sealed class TileChunkCollection : ChunkCollection
 
     public void DoRenderTiles(GraphicsDevice graphicsDevice, RenderTarget2D? screenSizeLightingBuffer, RenderTarget2D? screenSizeOverrideBuffer, WrapperShaderData<Assets.Effects.LightMapRenderer.Parameters> lightMapShader)
     {
-        var stopwatch = Stopwatch.StartNew();
+        var startTimestamp = Stopwatch.GetTimestamp();
 
         if (SolidLayer && CheckAnimatedPointsTimer-- <= 0)
         {
@@ -222,11 +266,13 @@ internal sealed class TileChunkCollection : ChunkCollection
         else
         {
             var unscaledPosition = Main.Camera.UnscaledPosition;
-            var offscreenRange = new Vector2(Main.drawToScreen ? 0 : Main.offScreenRange);
+            var offscreenRange = new FnaVector2(Main.drawToScreen ? 0 : Main.offScreenRange);
 
             if (!SolidLayer)
             {
-                Main.critterCage = true;
+                // Vanilla resets this at the start of the non-solid pass; the
+                // per-cage flagging happens inside GetTileDrawData.
+                Main.critterCage = false;
             }
 
             Main.instance.TilesRenderer.EnsureWindGridSize();
@@ -235,7 +281,7 @@ internal sealed class TileChunkCollection : ChunkCollection
             Main.instance.TilesRenderer.ClearCachedTileDraws(SolidLayer);
 
             var martianWhite = (byte)(100f + 150f * Main.martianLight);
-            Main.instance.TilesRenderer._martianGlow = new Color(martianWhite, martianWhite, martianWhite, 0);
+            Main.instance.TilesRenderer._martianGlow = new(martianWhite, martianWhite, martianWhite, 0);
 
             if (SolidLayer && !LiquidEdgeRenderer.Active)
             {
@@ -291,7 +337,7 @@ internal sealed class TileChunkCollection : ChunkCollection
             }
         }
 
-        TimeLogger.DrawTime(SolidLayer ? 0 : 1, stopwatch.Elapsed.TotalMilliseconds);
+        TimeLogger.DrawTime(SolidLayer ? 0 : 1, (Stopwatch.GetTimestamp() - startTimestamp) * 1000.0 / Stopwatch.Frequency);
     }
 
     private void TrackTileVisibility(DynamicTileVisibilityListener.VisibilityType types)
@@ -317,7 +363,7 @@ internal sealed class TileChunkCollection : ChunkCollection
         {
             if (Main.LocalPlayer.dangerSense && TileDrawing.IsTileDangerous(x, y, Main.LocalPlayer, tile, tile.TileType))
             {
-                color = new Color(255, Math.Max(lightColor.G, (byte)50), Math.Max(lightColor.B, (byte)50));
+                color = new(255, Math.Max(lightColor.G, (byte)50), Math.Max(lightColor.B, (byte)50));
 
                 return true;
             }
@@ -327,7 +373,7 @@ internal sealed class TileChunkCollection : ChunkCollection
         {
             if (Main.LocalPlayer.findTreasure && Main.IsTileSpelunkable(x, y, tile.TileType, tile.TileFrameX, tile.TileFrameY))
             {
-                color = new Color(Math.Max(lightColor.R, (byte)200), Math.Max(lightColor.G, (byte)170), lightColor.B);
+                color = new(Math.Max(lightColor.R, (byte)200), Math.Max(lightColor.G, (byte)170), lightColor.B);
 
                 return true;
             }
@@ -339,7 +385,7 @@ internal sealed class TileChunkCollection : ChunkCollection
 
             if (Main.IsTileBiomeSightable(x, y, tile.TileType, tile.TileFrameX, tile.TileFrameY, ref sightColor))
             {
-                color = new Color(Math.Max(lightColor.R, sightColor.R), Math.Max(lightColor.G, sightColor.G), Math.Max(lightColor.B, sightColor.B));
+                color = new(Math.Max(lightColor.R, sightColor.R), Math.Max(lightColor.G, sightColor.G), Math.Max(lightColor.B, sightColor.B));
 
                 return true;
             }
