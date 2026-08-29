@@ -94,6 +94,11 @@ public static class ActionableRenderTargetSystem
 
             var device = Main.graphics.GraphicsDevice;
 
+            // Snapshot the current bindings (backbuffer when unbound) and
+            // restore them after the pass: leaving an offscreen target bound
+            // would corrupt any drawing done before the next explicit rebind.
+            var bindings = device.GetRenderTargets();
+
             foreach (var target in targets.Values)
             {
                 target.HasContent = target.Actions.Count > 0;
@@ -113,6 +118,8 @@ public static class ActionableRenderTargetSystem
 
                 target.Finish();
             }
+
+            device.SetRenderTargets(bindings);
         }
 
         private static void DrawRenderTargets(On_Main.orig_DrawProjectiles orig, Main self)

@@ -49,9 +49,18 @@ internal static class SpriteBatchCapture
         {
             var type = field.FieldType;
 
-            if (type == typeof(bool) && field.Name.Contains("begin", StringComparison.OrdinalIgnoreCase))
+            if (type == typeof(bool))
             {
-                beginCalled = field;
+                // Prefer the exact vanilla field name; fall back to any
+                // "begin"-named bool if FNA ever renames it.
+                if (field.Name == "beginCalled")
+                {
+                    beginCalled = field;
+                }
+                else if (beginCalled is null && field.Name.Contains("begin", StringComparison.OrdinalIgnoreCase))
+                {
+                    beginCalled = field;
+                }
             }
             else if (type == typeof(SpriteSortMode))
             {
@@ -75,9 +84,15 @@ internal static class SpriteBatchCapture
             }
             else if (type == typeof(Effect))
             {
-                effect = field;
+                // SpriteBatch holds both the internal spriteEffect and the
+                // caller-provided customEffect; restoring customEffect (null
+                // when the caller used the built-in one) is the correct state.
+                if (field.Name == "customEffect" || effect is null)
+                {
+                    effect = field;
+                }
             }
-            else if (type == typeof(FnaMatrix))
+            else if (type == typeof(Matrix))
             {
                 transformMatrix = field;
             }
@@ -88,7 +103,14 @@ internal static class SpriteBatchCapture
     {
         Init();
 
-        var begun = beginCalled?.GetValue(spriteBatch) as bool? ?? false;
+        // If the begun flag could not be located, report "not begun" so the
+        // caller defers to vanilla drawing instead of corrupting batch state.
+        if (beginCalled is null)
+        {
+            return new State(false, default, null!, null!, null!, null!, null, default);
+        }
+
+        var begun = beginCalled.GetValue(spriteBatch) as bool? ?? false;
         var sort = sortMode?.GetValue(spriteBatch) is SpriteSortMode mode ? mode : SpriteSortMode.Deferred;
         var blend = blendState?.GetValue(spriteBatch) as BlendState ?? BlendState.AlphaBlend;
         var sampler = samplerState?.GetValue(spriteBatch) as SamplerState ?? SamplerState.LinearClamp;
